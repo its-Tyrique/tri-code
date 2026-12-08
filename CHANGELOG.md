@@ -2,6 +2,10 @@
 
 Each release's section becomes its GitHub Release notes, and tri-code shows this file in the About dialog. Add a `## <version>` section above the newest one before tagging.
 
+## Unreleased
+
+- Send the focused window to a workspace with `Alt+Ctrl+1…4` as well as `Alt+Shift+1…4`. On a Mac with Cmd as the modifier, ⌘⇧3 and ⌘⇧4 take screenshots, so ⌘⌃1…4 is listed first there, and Settings › Hotkeys says why ⌘⇧3/4/5 can't be used.
+
 ## 0.2.2 — 2026-12-07
 
 - Agents can do much more in tri-code through its MCP server: run anything in the Command Palette (`list_commands`, `run_command`), list every window, open a file in the editor, open, reload and picture browser pages and read their console errors, list, read, create, edit and comment on Issues, change their State and time them, and show you a message. Settings › Agent tools switches each tool on or off, the terminal-window tools included. Palette Commands that remove a worktree, restart to update, import a configuration or close your window stay off until you switch on Risky commands.
