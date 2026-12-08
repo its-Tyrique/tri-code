@@ -30,7 +30,11 @@ export const ACTIONS: Action[] = [
   { id: "project-prev", group: "Focus", desc: "Previous project", def: [k("BracketLeft")] },
   { id: "project-next", group: "Focus", desc: "Next project", def: [k("BracketRight")] },
   ...DIRS.map(([d, l, a, w]) => ({ id: `swap-${d}`, group: "Arrange", desc: `Swap with the window ${w}`, def: [sh("Key" + l), sh(a)] })),
-  ...WS.map((i) => ({ id: `send-${i}`, group: "Arrange", desc: `Send the focused window to workspace ${i}`, def: [sh("Digit" + i)] })),
+  // Ctrl too, and first on a Mac: Cmd+Shift+3/4 are macOS screenshots when Cmd is the modifier.
+  ...WS.map((i) => ({
+    id: `send-${i}`, group: "Arrange", desc: `Send the focused window to workspace ${i}`,
+    def: isMac ? [ct("Digit" + i), sh("Digit" + i)] : [sh("Digit" + i), ct("Digit" + i)],
+  })),
   { id: "split-left", group: "Arrange", desc: "Move the main / stack split left", def: [ct("KeyH"), ct("ArrowLeft")] },
   { id: "split-right", group: "Arrange", desc: "Move the main / stack split right", def: [ct("KeyL"), ct("ArrowRight")] },
   { id: "main", group: "Arrange", desc: "Make the focused window the main one (Main + stack)", def: [sh("KeyM")] },
@@ -162,11 +166,15 @@ export function setKeys(id: string, keys: Chord[]) {
 /** Cmd chords the OS keeps for text and quitting, so nothing can have them in Cmd mode. */
 const OS_KEYS: Record<string, string> = { KeyA: "select all", KeyV: "paste", KeyZ: "undo", KeyQ: "quit" };
 
+/** Cmd+Shift+3/4/5: macOS takes the screenshot before tri-code sees the key. */
+const MAC_SHOTS = new Set(["Digit3", "Digit4", "Digit5"]);
+
 /** Why a chord can't work now, or "". */
 export function chordProblem(c: Chord): string {
   if (c.then && !c.then.ctrl && !c.then.meta) return "The second key needs Ctrl or Cmd too.";
   if (c.bare && !c.ctrl && !c.meta) return "Text keys need Ctrl or Cmd, so typing a letter still types it.";
   if (!c.bare && app.settings.modKey === "meta" && !c.ctrl && OS_KEYS[c.code]) return `${chordText(c)} stays ${OS_KEYS[c.code]} while ${metaName} is the modifier.`;
+  if (isMac && !c.bare && app.settings.modKey === "meta" && c.shift && !c.ctrl && MAC_SHOTS.has(c.code)) return `${chordText(c)} is a macOS screenshot while Cmd is the modifier.`;
   return "";
 }
 
