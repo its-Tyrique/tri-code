@@ -6,11 +6,11 @@
     import '@xterm/xterm/css/xterm.css';
 
     interface Props {
-        /** Which terminal in the host: the same key attaches to the same shell, across app restarts. */
-        key: string;
+        /** The Project whose Terminal this is: it attaches to the same shell, across app restarts. */
+        project: number;
     }
 
-    let { key }: Props = $props();
+    let { project }: Props = $props();
     let host: HTMLDivElement;
 
     onMount(() => {
@@ -26,9 +26,9 @@
         loadWebgl(terminal);
         fit.fit();
 
-        const query = new URLSearchParams({ key, cols: `${terminal.cols}`, rows: `${terminal.rows}` });
+        const query = new URLSearchParams({ cols: `${terminal.cols}`, rows: `${terminal.rows}` });
         const socket = new WebSocket(
-            `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminal?${query}`,
+            `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/projects/${project}/terminal?${query}`,
         );
         socket.binaryType = 'arraybuffer';
         const encoder = new TextEncoder();

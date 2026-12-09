@@ -1,12 +1,13 @@
 <script lang="ts">
     import { router } from '@inertiajs/svelte';
-    import type { Environment } from '@/types/workspace';
+    import type { Environment, Project } from '@/types/workspace';
 
     interface Props {
         environments: Environment[];
+        openProjectId: number | null;
     }
 
-    let { environments }: Props = $props();
+    let { environments, openProjectId }: Props = $props();
 
     // Avatar colours from the old app's palette, picked by name so a Project keeps its colour.
     const palette = ['#7aa2f7', '#e5a54b', '#c792ea', '#89ddff', '#4ec27a', '#f78c6c', '#ff9cac', '#a0a8b4'];
@@ -15,6 +16,10 @@
         let hash = 0;
         for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
         return palette[hash % palette.length];
+    }
+
+    function open(project: Project) {
+        router.put('/open-project', { project: project.id }, { preserveScroll: true, preserveState: true });
     }
 
     function toggle(environment: Environment) {
@@ -52,8 +57,10 @@
                 {#if !environment.collapsed}
                     {#each environment.projects as project (project.id)}
                         <button
-                            class="flex h-8.5 w-full items-center gap-2.5 rounded-[7px] px-2 text-left hover:bg-raised"
+                            class="flex h-8.5 w-full items-center gap-2.5 rounded-[7px] px-2 text-left hover:bg-raised aria-[current=true]:bg-accent-bg aria-[current=true]:text-white"
                             title={project.path}
+                            aria-current={project.id === openProjectId}
+                            onclick={() => open(project)}
                         >
                             <span
                                 class="grid size-5.5 shrink-0 place-items-center rounded-md text-[10.5px] font-bold text-canvas"

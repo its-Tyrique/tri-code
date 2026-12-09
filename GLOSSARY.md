@@ -9,7 +9,7 @@ Where projects run: `local`, or an ssh destination. The sidebar shows one collap
 _Avoid_: Host group, machine, server
 
 **Project**:
-A folder on one Environment, opened in tri-code.
+A folder on one Environment, opened in tri-code. The **open Project** is the one opened last; the Canvas shows its Windows.
 _Avoid_: Workspace, repo
 
 **Canvas**:
@@ -29,7 +29,7 @@ The background process that owns every Terminal, so Terminals outlive the app.
 _Avoid_: Daemon, ptyd, PTY server
 
 **Terminal Key**:
-The name a Terminal is reached by. The same key always reaches the same Terminal until it exits.
+The name a Terminal is reached by. The same key always reaches the same Terminal until it exits. A Project's Terminal Key comes from the Project, so the server, not the page, decides which shell a Window reaches.
 _Avoid_: Terminal id, session id
 
 **Attach**:

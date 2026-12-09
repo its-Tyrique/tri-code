@@ -47,7 +47,8 @@ impl Terminals {
         }
     }
 
-    pub async fn attach(&self, key: &str, cols: u16, rows: u16) -> io::Result<Attachment> {
+    /// Attaches to the terminal at `key`, starting `shell` there when no terminal runs under it.
+    pub async fn attach(&self, key: &str, shell: Shell, cols: u16, rows: u16) -> io::Result<Attachment> {
         let (stream, info) = self.connect().await?;
         let (mut reader, mut writer) = stream.into_split();
         let attach = ToHost::Attach {
@@ -56,7 +57,7 @@ impl Terminals {
             key: key.to_owned(),
             cols,
             rows,
-            shell: login_shell(),
+            shell,
         };
         writer.write_all(&terminal_host::json_frame(&attach)).await?;
 
@@ -159,11 +160,14 @@ async fn read_frame(reader: &mut OwnedReadHalf) -> io::Result<(u8, Vec<u8>)> {
     Ok((head[4], payload))
 }
 
-fn login_shell() -> Shell {
+/// The user's login shell, started in `cwd`, or in their home folder without one.
+pub fn login_shell(cwd: Option<&str>) -> Shell {
     Shell {
         program: std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into()),
         args: vec!["-l".into()],
-        cwd: std::env::home_dir().map(|home| home.to_string_lossy().into_owned()),
+        cwd: cwd
+            .map(str::to_owned)
+            .or_else(|| std::env::home_dir().map(|home| home.to_string_lossy().into_owned())),
         env: std::env::vars()
             .chain([
                 ("TERM".into(), "xterm-256color".into()),

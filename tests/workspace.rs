@@ -18,7 +18,8 @@ async fn a_fresh_workspace_has_local_and_nothing_else(app: Application) {
         .has_count("environments", 1)
         .equals("environments.0.name", "Local")
         .equals("environments.0.destination", serde_json::Value::Null)
-        .has_count("environments.0.projects", 0);
+        .has_count("environments.0.projects", 0)
+        .equals("openProjectId", serde_json::Value::Null);
 }
 
 #[laravel::test]
@@ -85,4 +86,41 @@ async fn a_section_stays_collapsed(app: Application) -> laravel::Result<()> {
         .equals("environments.0.collapsed", false);
 
     Ok(())
+}
+
+#[laravel::test]
+async fn the_project_opened_last_is_the_open_project(app: Application) -> laravel::Result<()> {
+    let local = local().await?;
+    let notes = create!(Project {
+        environment: &local,
+        name: "notes",
+        path: "/code/notes"
+    })
+    .await?;
+    let tri_code = create!(Project {
+        environment: &local,
+        name: "tri-code",
+        path: "/code/tri-code"
+    })
+    .await?;
+
+    for project in [&notes, &tri_code] {
+        app.put("/open-project")
+            .from("/")
+            .form([("project", project.id.to_string())])
+            .await
+            .assert_redirect_back();
+        app.get("/").await.assert_inertia().equals("openProjectId", project.id);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_a_project_can_be_opened(app: Application) {
+    app.put("/open-project")
+        .from("/")
+        .form([("project", "999999")])
+        .await
+        .assert_redirect_back_with_errors(&["project"]);
 }

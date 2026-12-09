@@ -5,6 +5,7 @@ export interface Project {
     name: string;
     path: string;
     position: number;
+    openedAt: string | null;
 }
 
 /** Where Projects run: Local (no destination), or an ssh destination. */

@@ -6,11 +6,11 @@ use axum::response::{IntoResponse, Response};
 use laravel::prelude::*;
 use serde::Deserialize;
 
-use crate::services::terminals::{Attachment, Event, Terminals};
+use crate::models::Project;
+use crate::services::terminals::{self, Attachment, Event, Terminals};
 
 #[laravel::query]
 pub struct Attach {
-    key: String,
     #[default = 80]
     cols: u16,
     #[default = 24]
@@ -23,7 +23,9 @@ struct Resize {
     rows: u16,
 }
 
+/// Attaches to a Project's Terminal, started in the Project's folder.
 pub async fn show(
+    project: Project,
     headers: HeaderMap,
     Query(attach): Query<Attach>,
     terminals: Inject<Terminals>,
@@ -36,7 +38,11 @@ pub async fn show(
 
     match upgrade {
         Ok(upgrade) => upgrade.on_upgrade(async move |mut socket| {
-            match terminals.attach(&attach.key, attach.cols, attach.rows).await {
+            let shell = terminals::login_shell(Some(&project.path));
+            match terminals
+                .attach(&project.terminal_key(), shell, attach.cols, attach.rows)
+                .await
+            {
                 Ok(attachment) => relay(socket, attachment).await,
                 Err(error) => {
                     let _ = socket.send(Message::Text(format!("\r\n{error}\r\n").into())).await;
