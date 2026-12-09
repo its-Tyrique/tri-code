@@ -4,6 +4,7 @@
     import { matchesShortcut, openProjectShortcut } from '@/lib/shortcuts';
     import Sidebar from '@/components/Sidebar.svelte';
     import Terminal from '@/components/Terminal.svelte';
+    import { SquareTerminal } from '@lucide/svelte';
     import type { Environment } from '@/types/workspace';
 
     interface Props {
@@ -18,7 +19,12 @@
         environments.flatMap((environment) => environment.projects).find((project) => project.id === openProjectId),
     );
     let isOpenProjectDialogOpen = $state(false);
-    const local = $derived(environments.find((environment) => environment.destination === null));
+
+    // DESIGN.md: `primary` is the open Project's colour, everywhere in the app.
+    $effect(() => {
+        if (openProject) document.documentElement.style.setProperty('--primary', openProject.color);
+        else document.documentElement.style.removeProperty('--primary');
+    });
 
     // Capture phase, so the shortcut reaches us before a focused Terminal types it...
     function onWindowKeydown(event: KeyboardEvent) {
@@ -40,30 +46,45 @@
     <Sidebar {environments} {openProjectId} onOpenProject={() => (isOpenProjectDialogOpen = true)} />
     <div class="flex min-w-0 grow flex-col">
         <header
-            class="flex h-9 shrink-0 items-center gap-2.5 border-b border-border bg-card px-3 text-xs text-muted-foreground"
+            class="flex h-8.5 shrink-0 items-center gap-2.5 border-b border-border bg-card px-3 text-xs text-muted-foreground"
         >
             {#if openProject}
-                <span class="text-foreground">{openProject.name}</span>
-                <span class="truncate font-mono text-muted-foreground">{openProject.path}</span>
+                <span class="font-medium text-foreground">{openProject.name}</span>
+                <span class="truncate font-mono text-[11px]">{openProject.path}</span>
             {:else}
                 {name}
             {/if}
         </header>
-        <main class="min-h-0 grow">
+        <main class="min-h-0 grow bg-canvas p-3">
             {#if openProject}
-                <!-- A new Terminal per Project: switching detaches one and attaches the other. -->
-                {#key openProject.id}
-                    <Terminal project={openProject.id} />
-                {/key}
+                <!-- One Window for now; the Canvas tiles more of them next. -->
+                <section
+                    class="flex h-full flex-col overflow-hidden rounded-md border border-primary bg-background shadow-[0_0_0_1px_var(--primary)]"
+                >
+                    <header
+                        class="flex h-7 shrink-0 items-center gap-1.75 border-b border-border bg-card pr-1 pl-2.5 text-xs"
+                    >
+                        <SquareTerminal size={14} class="text-muted-foreground" />
+                        <span class="truncate">shell</span>
+                    </header>
+                    <div class="min-h-0 grow">
+                        <!-- A new Terminal per Project: switching detaches one and attaches the other. -->
+                        {#key openProject.id}
+                            <Terminal project={openProject.id} />
+                        {/key}
+                    </div>
+                </section>
             {:else}
-                <div class="grid h-full place-items-center text-sm text-muted-foreground">
-                    Pick a project in the sidebar, or open one with <Shortcut keys={openProjectShortcut} />.
+                <div class="grid h-full place-items-center text-muted-foreground">
+                    <p class="flex items-center gap-1.5">
+                        Pick a project in the sidebar, or open one with <Shortcut keys={openProjectShortcut} />
+                    </p>
                 </div>
             {/if}
         </main>
     </div>
 </div>
 
-{#if isOpenProjectDialogOpen && local}
+{#if isOpenProjectDialogOpen}
     <OpenProjectDialog {environments} onClose={() => (isOpenProjectDialogOpen = false)} />
 {/if}

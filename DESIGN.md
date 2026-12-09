@@ -60,6 +60,9 @@ xterm.js with exactly these options; anything else changes how output looks.
 
 ## Parts
 
+Built ones come first: `ui/Modal.svelte` for every dialog, `ui/Button.svelte` (ghost, bordered, primary, danger), `inputClass` from `lib/ui.ts` for every field and select, `Shortcut.svelte` for keycaps, and lucide icons from `@lucide/svelte`.
+
+
 - **Buttons**: no background or border at rest. Ghost: `muted`, hover `hover` + `text`. Bordered: 1px `line`, radius 4, padding 4px 12px, 12px. Primary: `accent` with `bg` text. Danger: `bad` with white. Disabled at .5 opacity. Pressed scales to .97.
 - **Inputs**: `bg`, 1px `line`, radius 4, height 26px, padding 0 8px. Focus turns the border `accent`, no outline.
 - **Focus** elsewhere: 1px `accent` outline, offset 1px (-1px on rows).

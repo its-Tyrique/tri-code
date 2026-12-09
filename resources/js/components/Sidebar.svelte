@@ -4,6 +4,8 @@
     import Shortcut from '@/components/Shortcut.svelte';
     import { openProjectShortcut } from '@/lib/shortcuts';
     import RemoveDialog from '@/components/RemoveDialog.svelte';
+    import { ChevronDown, FolderOpen, Pencil, Server, Settings, Trash2 } from '@lucide/svelte';
+    import { inputClass } from '@/lib/ui';
     import type { Environment, Project } from '@/types/workspace';
 
     interface Props {
@@ -14,13 +16,9 @@
 
     let { environments, openProjectId, onOpenProject }: Props = $props();
 
-    // Avatar colours from the old app's palette, picked by name so a Project keeps its colour.
-    const palette = ['#7aa2f7', '#e5a54b', '#c792ea', '#89ddff', '#4ec27a', '#f78c6c', '#ff9cac', '#a0a8b4'];
-
-    function colourOf(name: string): string {
-        let hash = 0;
-        for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-        return palette[hash % palette.length];
+    // DESIGN.md: the open Project's row is its colour at 16% over `secondary`.
+    function openBackground(project: Project): string | undefined {
+        return project.id === openProjectId ? `color-mix(in oklab, ${project.color} 16%, var(--secondary))` : undefined;
     }
 
     function open(project: Project) {
@@ -65,7 +63,7 @@
         // Kept inside the window, so a right-click near an edge still shows the whole menu.
         menu = {
             target,
-            x: Math.min(event.clientX, window.innerWidth - 168),
+            x: Math.min(event.clientX, window.innerWidth - 200),
             y: Math.min(event.clientY, window.innerHeight - 80),
         };
     }
@@ -122,17 +120,20 @@
 
 <svelte:window onclick={() => (menu = null)} onblur={() => (menu = null)} onkeydown={onWindowKeydown} />
 
-<aside class="flex w-66 shrink-0 flex-col border-r border-border bg-card text-[13px]">
-    <div class="flex h-9 items-center px-3.5 text-xs font-semibold tracking-wide text-muted-foreground">Projects</div>
+<aside class="flex w-55 shrink-0 flex-col border-r border-border bg-sidebar text-sidebar-foreground">
+    <div
+        class="flex h-8.5 shrink-0 items-center px-3 text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase"
+    >
+        Projects
+    </div>
 
-    <nav class="grow overflow-auto px-1.5 pt-1 pb-2" aria-label="Projects">
+    <nav class="grow overflow-auto px-1.5 pt-1 pb-2 [scrollbar-width:none]" aria-label="Projects">
         {#each environments as environment (environment.id)}
-            <section class="mt-2.5 first:mt-1">
+            <section class="mt-3 first:mt-0">
                 {#if isTarget(renaming, 'environment', environment.id)}
-                    <div class="flex h-6.5 w-full items-center gap-2 rounded-md px-2">
-                        <span class="w-2.5"></span>
+                    <div class="flex h-6 items-center px-1">
                         <input
-                            class="h-5.5 min-w-0 grow rounded border border-primary bg-canvas px-1.5 text-xs text-foreground outline-none"
+                            class="{inputClass} h-5.5 w-full text-xs"
                             bind:value={draftName}
                             maxlength="255"
                             aria-label="Environment name"
@@ -143,26 +144,36 @@
                     </div>
                 {:else}
                     <button
-                        class="flex h-6.5 w-full items-center gap-2 rounded-md px-2 text-[11px] font-semibold tracking-widest text-muted-foreground uppercase hover:text-foreground"
+                        class="group flex h-5 w-full items-center gap-1.5 rounded px-1 text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase hover:text-foreground"
                         aria-expanded={!environment.collapsed}
+                        title={environment.destination ?? 'This machine'}
                         onclick={() => toggle(environment)}
                         oncontextmenu={(event) => showMenu(event, { kind: 'environment', environment })}
                     >
-                        <span class="w-2.5 transition-transform" class:-rotate-90={environment.collapsed}>▾</span>
+                        <ChevronDown
+                            size={12}
+                            class="shrink-0 transition-transform duration-150 {environment.collapsed
+                                ? '-rotate-90'
+                                : ''}"
+                        />
+                        <span class="truncate">{environment.name}</span>
                         <span
-                            class="size-1.75 shrink-0 rounded-full"
-                            class:bg-success={environment.problem === null}
-                            class:bg-destructive={environment.problem !== null}
+                            class="size-1.75 shrink-0 rounded-full {environment.problem === null
+                                ? 'bg-success'
+                                : 'bg-destructive'}"
                         ></span>
-                        {environment.name}
-                        <span class="ml-auto font-mono text-[11px] tracking-normal text-muted-foreground normal-case">
-                            {environment.destination ?? 'this machine'}
-                        </span>
+                        {#if environment.destination}
+                            <span
+                                class="ml-auto truncate font-mono text-[10.5px] font-normal tracking-normal normal-case opacity-0 transition-opacity group-hover:opacity-100"
+                            >
+                                {environment.destination}
+                            </span>
+                        {/if}
                     </button>
                 {/if}
 
                 {#if environment.problem !== null}
-                    <p class="mx-2 mt-0.5 mb-1 pl-4.5 text-xs text-warning">
+                    <p class="mt-0.5 mb-1 pl-5.5 text-[11.5px] leading-[1.45] text-warning">
                         {environment.problem} ·
                         <button
                             class="text-primary hover:underline disabled:opacity-60"
@@ -175,96 +186,102 @@
                 {/if}
 
                 {#if !environment.collapsed}
-                    {#each environment.projects as project (project.id)}
-                        {#if isTarget(renaming, 'project', project.id)}
-                            <div class="flex h-8.5 w-full items-center gap-2.5 rounded-[7px] bg-secondary px-2">
-                                <span
-                                    class="grid size-5.5 shrink-0 place-items-center rounded-md text-[10.5px] font-bold text-background"
-                                    style:background={colourOf(project.name)}
+                    <div class="mt-0.5 grid gap-px">
+                        {#each environment.projects as project (project.id)}
+                            {#if isTarget(renaming, 'project', project.id)}
+                                <div class="flex items-center gap-2 rounded-md bg-secondary p-1">
+                                    <span
+                                        class="grid size-7 shrink-0 place-items-center rounded-[7px] text-xs font-bold text-background"
+                                        style:background={project.color}
+                                    >
+                                        {project.name.charAt(0).toUpperCase()}
+                                    </span>
+                                    <input
+                                        class="{inputClass} min-w-0 grow"
+                                        bind:value={draftName}
+                                        maxlength="255"
+                                        aria-label="Project name"
+                                        onkeydown={onNameKeydown}
+                                        onblur={saveName}
+                                        use:selectAll
+                                    />
+                                </div>
+                            {:else}
+                                <button
+                                    class="flex w-full items-center gap-2 rounded-md p-1 text-left transition-colors duration-100 hover:bg-accent aria-[current=true]:font-medium aria-[current=true]:text-foreground"
+                                    title={project.path}
+                                    aria-current={project.id === openProjectId}
+                                    style:background={openBackground(project)}
+                                    onclick={() => open(project)}
+                                    oncontextmenu={(event) => showMenu(event, { kind: 'project', project })}
                                 >
-                                    {project.name.charAt(0).toUpperCase()}
-                                </span>
-                                <input
-                                    class="h-6 min-w-0 grow rounded border border-primary bg-canvas px-1.5 text-foreground outline-none"
-                                    bind:value={draftName}
-                                    maxlength="255"
-                                    aria-label="Project name"
-                                    onkeydown={onNameKeydown}
-                                    onblur={saveName}
-                                    use:selectAll
-                                />
-                            </div>
+                                    <span
+                                        class="grid size-7 shrink-0 place-items-center rounded-[7px] text-xs font-bold text-background"
+                                        style:background={project.color}
+                                    >
+                                        {project.name.charAt(0).toUpperCase()}
+                                    </span>
+                                    <span class="min-w-0 grow truncate">{project.name}</span>
+                                </button>
+                            {/if}
                         {:else}
-                            <button
-                                class="flex h-8.5 w-full items-center gap-2.5 rounded-[7px] px-2 text-left hover:bg-accent aria-[current=true]:bg-primary/16 aria-[current=true]:text-white"
-                                title={project.path}
-                                aria-current={project.id === openProjectId}
-                                onclick={() => open(project)}
-                                oncontextmenu={(event) => showMenu(event, { kind: 'project', project })}
-                            >
-                                <span
-                                    class="grid size-5.5 shrink-0 place-items-center rounded-md text-[10.5px] font-bold text-background"
-                                    style:background={colourOf(project.name)}
-                                >
-                                    {project.name.charAt(0).toUpperCase()}
-                                </span>
-                                <span class="min-w-0 grow truncate">{project.name}</span>
-                            </button>
-                        {/if}
-                    {:else}
-                        <p class="py-1 pr-2 pl-8.5 text-xs text-muted-foreground">No projects yet</p>
-                    {/each}
+                            <p class="py-1 pl-5.5 text-xs text-muted-foreground">No projects yet</p>
+                        {/each}
+                    </div>
                 {/if}
             </section>
         {/each}
     </nav>
 
-    <div class="grid gap-0.5 border-t border-border p-1.5">
+    <div class="grid gap-px border-t border-border p-1.5">
         <button
-            class="flex h-7.5 w-full items-center gap-2.5 rounded-md px-2.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+            class="flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
             onclick={onOpenProject}
         >
-            <span class="w-4 text-center">+</span>Open project
+            <FolderOpen size={14} />Open project
             <span class="ml-auto"><Shortcut keys={openProjectShortcut} /></span>
         </button>
         <button
-            class="flex h-7.5 w-full items-center gap-2.5 rounded-md px-2.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+            class="flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
             onclick={() => (isAddingEnvironment = true)}
         >
-            <span class="w-4 text-center">⇄</span>Add environment
+            <Server size={14} />Add environment
         </button>
         <button
-            class="flex h-7.5 w-full items-center gap-2.5 rounded-md px-2.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+            class="flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
         >
-            <span class="w-4 text-center">⚙</span>Settings
+            <Settings size={14} />Settings
         </button>
     </div>
 
-    <AddEnvironmentDialog bind:isOpen={isAddingEnvironment} />
+    {#if isAddingEnvironment}
+        <AddEnvironmentDialog onClose={() => (isAddingEnvironment = false)} />
+    {/if}
 
     {#if menu}
         {@const target = menu.target}
         <div
-            class="fixed z-10 grid w-40 gap-0.5 rounded-md border border-border bg-card p-1 shadow-xl"
+            class="menu-fade fixed z-50 grid min-w-48 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-[0_18px_50px_-12px_var(--shadow)]"
             style:left="{menu.x}px"
             style:top="{menu.y}px"
             role="menu"
             use:focusFirstItem
         >
             <button
-                class="h-7 rounded px-2.5 text-left hover:bg-accent focus:bg-secondary focus:outline-none"
+                class="flex items-center gap-2 rounded-[5px] px-2 py-1.25 text-left text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground focus:bg-accent focus:text-foreground focus:outline-none"
                 role="menuitem"
                 onclick={() => startRenaming(target)}
             >
-                Rename
+                <Pencil size={14} />Rename
             </button>
             {#if target.kind === 'project' || target.environment.destination !== null}
+                <div class="mx-0.5 my-1 h-px bg-border"></div>
                 <button
-                    class="h-7 rounded px-2.5 text-left text-destructive hover:bg-accent focus:bg-secondary focus:outline-none"
+                    class="flex items-center gap-2 rounded-[5px] px-2 py-1.25 text-left text-[12.5px] text-destructive hover:bg-accent focus:bg-accent focus:outline-none"
                     role="menuitem"
                     onclick={() => startRemoving(target)}
                 >
-                    Remove…
+                    <Trash2 size={14} />Remove…
                 </button>
             {/if}
         </div>

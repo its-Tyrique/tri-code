@@ -1,6 +1,12 @@
 <script lang="ts">
     import { onMount, tick } from 'svelte';
     import { router } from '@inertiajs/svelte';
+    import { CornerLeftUp, Folder as FolderIcon } from '@lucide/svelte';
+    import Shortcut from '@/components/Shortcut.svelte';
+    import Button from '@/components/ui/Button.svelte';
+    import Modal from '@/components/ui/Modal.svelte';
+    import { matchesShortcut } from '@/lib/shortcuts';
+    import { inputClass } from '@/lib/ui';
     import type { Environment } from '@/types/workspace';
 
     interface Props {
@@ -30,7 +36,6 @@
             environments[0],
     );
 
-    let dialog: HTMLDialogElement;
     let pathInput: HTMLInputElement;
     let rows: HTMLDivElement;
 
@@ -44,7 +49,6 @@
     let latestBrowse = 0;
 
     onMount(() => {
-        dialog.showModal();
         pathInput.focus();
         void browse(null);
     });
@@ -112,8 +116,10 @@
         if (listing !== null) void browse(listing.path);
     }
 
+    const openShortcut = 'Mod+Enter';
+
     function onDialogKeydown(event: KeyboardEvent) {
-        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+        if (matchesShortcut(event, openShortcut)) {
             event.preventDefault();
             open();
         }
@@ -140,17 +146,10 @@
     }
 </script>
 
-<dialog
-    bind:this={dialog}
-    class="m-auto w-130 max-w-[calc(100%-2rem)] rounded-lg border border-border bg-card p-0 text-[13px] text-foreground shadow-2xl backdrop:bg-black/50"
-    aria-labelledby="open-project-title"
-    onclose={onClose}
-    onkeydown={onDialogKeydown}
->
-    <div class="flex h-10 items-center gap-2 border-b border-border px-3.5">
-        <h2 id="open-project-title" class="text-xs font-semibold tracking-wide text-muted-foreground">Open project</h2>
+<Modal title="Open project" width={640} {onClose}>
+    {#snippet header()}
         <select
-            class="ml-auto h-6 rounded-md border border-border bg-canvas px-1.5 text-xs text-foreground outline-none focus:border-primary"
+            class="{inputClass} h-6 pr-1 text-xs"
             aria-label="Environment"
             value={environment.id}
             onchange={chooseEnvironment}
@@ -159,13 +158,13 @@
                 <option value={candidate.id}>{candidate.name}</option>
             {/each}
         </select>
-    </div>
+    {/snippet}
 
-    <div class="grid gap-2 p-3">
+    <div class="grid gap-2" role="presentation" onkeydown={onDialogKeydown}>
         <input
             bind:this={pathInput}
             bind:value={typedPath}
-            class="h-8 w-full rounded-md border border-border bg-canvas px-2.5 font-mono text-xs text-foreground outline-none focus:border-primary"
+            class="{inputClass} w-full font-mono text-xs"
             aria-label="Folder path"
             spellcheck="false"
             autocomplete="off"
@@ -174,33 +173,33 @@
 
         <div
             bind:this={rows}
-            class="h-72 overflow-auto rounded-md border border-border bg-canvas p-1"
+            class="h-80 overflow-auto rounded-md border border-border bg-background p-1"
             aria-busy={isLoading}
         >
             {#if listing?.parent}
                 {@const parent = listing.parent}
                 <button
-                    class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-muted-foreground hover:bg-accent hover:text-foreground focus:bg-primary/16 focus:text-foreground focus:outline-none"
+                    class="flex h-6.5 w-full items-center gap-2 rounded-[5px] px-2 text-left text-muted-foreground hover:bg-accent hover:text-foreground focus:bg-secondary focus:text-foreground focus:outline-none"
                     onclick={() => goInto(parent)}
                     onkeydown={onRowKeydown}
                 >
-                    <span class="w-4 text-center">↑</span>..
+                    <CornerLeftUp size={14} />..
                 </button>
             {/if}
             {#each listing?.folders ?? [] as folder (folder.path)}
                 <button
-                    class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-accent focus:bg-primary/16 focus:outline-none"
+                    class="flex h-6.5 w-full items-center gap-2 rounded-[5px] px-2 text-left hover:bg-accent focus:bg-secondary focus:outline-none"
                     onclick={() => goInto(folder.path)}
                     onkeydown={onRowKeydown}
                 >
-                    <span class="w-4 text-center text-muted-foreground">▸</span>
+                    <FolderIcon size={14} class="shrink-0 text-muted-foreground" />
                     <span class="min-w-0 truncate">{folder.name}</span>
                 </button>
             {:else}
                 {#if listing !== null}
                     <p class="px-2 py-1.5 text-xs text-muted-foreground">No folders here</p>
                 {:else if error !== null}
-                    <p class="px-2 py-1.5 text-xs text-destructive" role="alert">{error}</p>
+                    <p class="px-2 py-1.5 text-xs text-warning" role="alert">{error}</p>
                 {:else if isLoading}
                     <p class="px-2 py-1.5 text-xs text-muted-foreground">Listing folders on {environment.name}…</p>
                 {/if}
@@ -208,27 +207,18 @@
         </div>
 
         {#if error !== null && listing !== null}
-            <p class="text-xs text-destructive" role="alert">{error}</p>
+            <p class="text-xs text-warning" role="alert">{error}</p>
         {/if}
     </div>
 
-    <div class="flex items-center gap-2 border-t border-border px-3 py-2.5">
-        <label class="flex items-center gap-2 text-xs text-muted-foreground">
+    {#snippet footer(close)}
+        <label class="mr-auto flex items-center gap-2 text-xs text-muted-foreground">
             <input type="checkbox" class="accent-primary" checked={isShowingHidden} onchange={toggleHidden} />
             Show hidden folders
         </label>
-        <button
-            class="ml-auto h-7.5 rounded-md px-3 text-muted-foreground hover:bg-accent hover:text-foreground"
-            onclick={() => dialog.close()}
-        >
-            Cancel
-        </button>
-        <button
-            class="h-7.5 rounded-md bg-primary px-3 font-medium text-background hover:opacity-90 disabled:opacity-50"
-            disabled={listing === null || isOpening}
-            onclick={open}
-        >
-            Open
-        </button>
-    </div>
-</dialog>
+        <Button variant="ghost" onclick={close}>Cancel</Button>
+        <Button variant="primary" disabled={listing === null || isOpening} onclick={open}>
+            Open <Shortcut keys={openShortcut} />
+        </Button>
+    {/snippet}
+</Modal>

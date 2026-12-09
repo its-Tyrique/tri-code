@@ -16,11 +16,19 @@ pub struct Project {
     pub position: i64,
     /// When it was last opened: the open Project is the one opened last.
     pub opened_at: Option<Timestamp>,
+    /// Its avatar's colour, and the app's primary colour while it is open (DESIGN.md).
+    #[default]
+    pub color: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     #[belongs_to]
     pub environment: BelongsTo<Environment>,
 }
+
+/// The old app's project colours, given out in turn.
+pub const COLORS: [&str; 8] = [
+    "#7aa2f7", "#f7768e", "#9ece6a", "#bb9af7", "#7dcfff", "#ff9e64", "#f5a3d0", "#73daca",
+];
 
 impl Project {
     /// The Terminal Key of the Project's Terminal: the same Project always reaches the same shell.

@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
 
+use crate::models::project::COLORS;
 use crate::models::{Environment, Project};
 use crate::services::folders;
 use crate::services::terminals::Terminals;
@@ -53,6 +54,8 @@ pub async fn store(Valid(input): Valid<StoreProject>) -> laravel::Result<Redirec
     let name = Path::new(&path)
         .file_name()
         .map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned());
+    // Colours go round in turn, so Projects added one after another differ.
+    let color = COLORS[Project::query().count().await? as usize % COLORS.len()];
 
     create!(Project {
         environment: &environment,
@@ -60,6 +63,7 @@ pub async fn store(Valid(input): Valid<StoreProject>) -> laravel::Result<Redirec
         path,
         position: last_position.map_or(0, |position| position + 1),
         opened_at: laravel::now(),
+        color,
     })
     .await?;
 

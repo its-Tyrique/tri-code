@@ -168,6 +168,7 @@ async fn opening_a_folder_adds_a_project_named_after_it_last_in_its_environment(
             "name": "tri-code",
             "path": folders.path("tri-code"),
             "position": 5,
+            "color": "#f7768e",
         }),
     )
     .await;

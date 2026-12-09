@@ -1,51 +1,33 @@
 <script lang="ts">
     import { useForm } from '@inertiajs/svelte';
+    import Button from '@/components/ui/Button.svelte';
+    import Modal from '@/components/ui/Modal.svelte';
+    import { inputClass } from '@/lib/ui';
 
     interface Props {
-        isOpen: boolean;
+        onClose: () => void;
     }
 
-    let { isOpen = $bindable() }: Props = $props();
+    let { onClose }: Props = $props();
 
-    let dialog: HTMLDialogElement;
     const form = useForm({ destination: '', name: '' });
-
-    $effect(() => {
-        if (isOpen && !dialog.open) dialog.showModal();
-        if (!isOpen && dialog.open) dialog.close();
-    });
 
     function save(event: SubmitEvent) {
         event.preventDefault();
-        form.post('/environments', {
-            preserveScroll: true,
-            preserveState: true,
-            onSuccess: () => {
-                form.reset();
-                isOpen = false;
-            },
-        });
+        form.post('/environments', { preserveScroll: true, preserveState: true, onSuccess: onClose });
     }
 
-    function closed() {
-        isOpen = false;
-        form.clearErrors();
+    function focus(input: HTMLInputElement) {
+        input.focus();
     }
 </script>
 
-<dialog
-    bind:this={dialog}
-    onclose={closed}
-    class="m-auto w-96 rounded-lg border border-border bg-card p-0 text-[13px] text-foreground shadow-2xl backdrop:bg-black/50"
-    aria-labelledby="add-environment-title"
->
-    <form class="grid gap-3 p-4" onsubmit={save}>
-        <h2 id="add-environment-title" class="text-sm font-semibold">Add environment</h2>
-
+<Modal title="Add environment" width={440} {onClose}>
+    <form id="add-environment" class="grid gap-3" onsubmit={save}>
         <label class="grid gap-1">
-            <span class="text-xs text-muted-foreground">ssh destination</span>
+            <span class="text-xs font-medium">ssh destination</span>
             <input
-                class="h-8 rounded-md border border-border bg-canvas px-2.5 font-mono text-xs outline-none focus:border-primary"
+                class="{inputClass} font-mono text-xs"
                 bind:value={form.destination}
                 placeholder="pi@pi.lan, or an alias from ~/.ssh/config"
                 autocomplete="off"
@@ -53,6 +35,7 @@
                 spellcheck="false"
                 aria-invalid={form.errors.destination ? 'true' : undefined}
                 aria-describedby={form.errors.destination ? 'destination-error' : undefined}
+                use:focus
             />
             {#if form.errors.destination}
                 <span id="destination-error" class="text-xs text-destructive">{form.errors.destination}</span>
@@ -60,11 +43,11 @@
         </label>
 
         <label class="grid gap-1">
-            <span class="text-xs text-muted-foreground">
-                Name <span class="text-muted-foreground">(optional)</span>
+            <span class="text-xs font-medium">
+                Name <span class="font-normal text-muted-foreground">optional</span>
             </span>
             <input
-                class="h-8 rounded-md border border-border bg-canvas px-2.5 outline-none focus:border-primary"
+                class={inputClass}
                 bind:value={form.name}
                 placeholder={form.destination || 'Home lab'}
                 autocomplete="off"
@@ -75,21 +58,15 @@
             {/if}
         </label>
 
-        <div class="mt-1 flex items-center justify-end gap-2">
-            <button
-                type="button"
-                class="h-7.5 rounded-md px-3 text-muted-foreground hover:bg-accent hover:text-foreground"
-                onclick={() => dialog.close()}
-            >
-                Cancel
-            </button>
-            <button
-                type="submit"
-                class="h-7.5 rounded-md bg-primary/16 px-3 text-primary hover:bg-primary hover:text-background disabled:opacity-60"
-                disabled={form.processing}
-            >
-                {form.processing ? 'Testing connection…' : 'Save'}
-            </button>
-        </div>
+        <p class="text-[11.5px] leading-[1.45] text-muted-foreground">
+            The connection is tested when you save. A host that can't be reached is still added, and can be retried.
+        </p>
     </form>
-</dialog>
+
+    {#snippet footer(close)}
+        <Button variant="ghost" onclick={close}>Cancel</Button>
+        <Button variant="primary" type="submit" form="add-environment" disabled={form.processing}>
+            {form.processing ? 'Testing connection…' : 'Add'}
+        </Button>
+    {/snippet}
+</Modal>

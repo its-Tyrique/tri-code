@@ -6,6 +6,8 @@ export interface Project {
     path: string;
     position: number;
     openedAt: string | null;
+    /** Its avatar's colour, and the primary colour while it is open. */
+    color: string;
 }
 
 /** Where Projects run: Local (no destination), or an ssh destination. */

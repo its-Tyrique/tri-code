@@ -1,5 +1,5 @@
 mod environment;
-mod project;
+pub mod project;
 mod user;
 
 pub use environment::Environment;
