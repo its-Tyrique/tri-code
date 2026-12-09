@@ -15,6 +15,9 @@ pub struct Environment {
     pub position: i64,
     #[default]
     pub collapsed: bool,
+    /// Why the last connection test failed; `None` when it passed or never ran.
+    pub problem: Option<String>,
+    pub checked_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     #[has_many]

@@ -14,5 +14,8 @@ export interface Environment {
     destination: string | null;
     position: number;
     collapsed: boolean;
+    /** Why the last connection test failed; null when it passed or never ran. */
+    problem: string | null;
+    checkedAt: string | null;
     projects: Project[];
 }

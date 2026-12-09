@@ -35,3 +35,7 @@ _Avoid_: Terminal id, session id
 **Attach**:
 Connecting a Window to a Terminal: its recent output is replayed, then its output streams. Closing the Window's connection **detaches**; the Terminal goes on.
 _Avoid_: Open, connect, reconnect
+
+**Connection test**:
+Running `true` on an ssh Environment to see whether it can be reached. Its result, the Environment's problem or none, is kept on the Environment and shown in its section; Retry runs it again. Local is never tested.
+_Avoid_: Ping, health check
