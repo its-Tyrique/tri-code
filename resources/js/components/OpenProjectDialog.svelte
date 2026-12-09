@@ -4,7 +4,7 @@
     import type { Environment } from '@/types/workspace';
 
     interface Props {
-        environment: Environment;
+        environments: Environment[];
         onClose: () => void;
     }
 
@@ -20,7 +20,15 @@
         folders: Folder[];
     }
 
-    let { environment, onClose }: Props = $props();
+    let { environments, onClose }: Props = $props();
+
+    /** The Environment chosen in the dialog; Local until another is picked. */
+    let chosenEnvironmentId = $state<number | null>(null);
+    const environment = $derived(
+        environments.find((candidate) => candidate.id === chosenEnvironmentId) ??
+            environments.find((candidate) => candidate.destination === null) ??
+            environments[0],
+    );
 
     let dialog: HTMLDialogElement;
     let pathInput: HTMLInputElement;
@@ -32,6 +40,8 @@
     let isLoading = $state(false);
     let isOpening = $state(false);
     let error = $state<string | null>(null);
+    /** Counts listings asked for, so a slow answer from an Environment left behind is ignored. */
+    let latestBrowse = 0;
 
     onMount(() => {
         dialog.showModal();
@@ -44,12 +54,14 @@
         const query =
             `hidden=${isShowingHidden}` + (trimmedPath === '' ? '' : `&path=${encodeURIComponent(trimmedPath)}`);
 
+        const browseNumber = ++latestBrowse;
         isLoading = true;
         try {
             const response = await fetch(`/environments/${environment.id}/folders?${query}`, {
                 headers: { Accept: 'application/json' },
             });
             const body = await response.json();
+            if (browseNumber !== latestBrowse) return;
             if (!response.ok) {
                 error = body.errors?.path?.[0] ?? body.message ?? 'The folders could not be listed.';
                 return;
@@ -58,10 +70,18 @@
             typedPath = listing.path;
             error = null;
         } catch {
-            error = 'The folders could not be listed.';
+            if (browseNumber === latestBrowse) error = 'The folders could not be listed.';
         } finally {
-            isLoading = false;
+            if (browseNumber === latestBrowse) isLoading = false;
         }
+    }
+
+    function chooseEnvironment(event: Event) {
+        chosenEnvironmentId = Number((event.currentTarget as HTMLSelectElement).value);
+        listing = null;
+        typedPath = '';
+        error = null;
+        void browse(null);
     }
 
     async function goInto(path: string) {
@@ -129,7 +149,16 @@
 >
     <div class="flex h-10 items-center gap-2 border-b border-border px-3.5">
         <h2 id="open-project-title" class="text-xs font-semibold tracking-wide text-muted-foreground">Open project</h2>
-        <span class="ml-auto font-mono text-[11px] text-muted-foreground">{environment.name}</span>
+        <select
+            class="ml-auto h-6 rounded-md border border-border bg-canvas px-1.5 text-xs text-foreground outline-none focus:border-primary"
+            aria-label="Environment"
+            value={environment.id}
+            onchange={chooseEnvironment}
+        >
+            {#each environments as candidate (candidate.id)}
+                <option value={candidate.id}>{candidate.name}</option>
+            {/each}
+        </select>
     </div>
 
     <div class="grid gap-2 p-3">
@@ -170,11 +199,15 @@
             {:else}
                 {#if listing !== null}
                     <p class="px-2 py-1.5 text-xs text-muted-foreground">No folders here</p>
+                {:else if error !== null}
+                    <p class="px-2 py-1.5 text-xs text-destructive" role="alert">{error}</p>
+                {:else if isLoading}
+                    <p class="px-2 py-1.5 text-xs text-muted-foreground">Listing folders on {environment.name}…</p>
                 {/if}
             {/each}
         </div>
 
-        {#if error !== null}
+        {#if error !== null && listing !== null}
             <p class="text-xs text-destructive" role="alert">{error}</p>
         {/if}
     </div>

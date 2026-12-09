@@ -8,6 +8,9 @@ use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::{Mutex, mpsc};
 
+use crate::config::ssh::Ssh;
+use crate::models::{Environment, Project};
+use crate::services::commands;
 use crate::services::terminal_host::{self, FromHost, Info, KIND_BYTES, KIND_JSON, MAX_FRAME, Shell, ToHost};
 
 /// The app's way to the terminal host: attaches to terminals by key, starting the host first when
@@ -188,6 +191,33 @@ async fn read_frame(reader: &mut OwnedReadHalf) -> io::Result<(u8, Vec<u8>)> {
     reader.read_exact(&mut payload).await?;
 
     Ok((head[4], payload))
+}
+
+/// The shell a Project's Terminal runs: the login shell in its folder on Local, or on an ssh
+/// Environment `ssh -t -o ConnectTimeout=<n> <destination> 'cd -- <folder> && exec "$SHELL" -l'`,
+/// a login shell on the host in that folder.
+pub fn project_shell(project: &Project, environment: &Environment) -> Shell {
+    let Some(destination) = &environment.destination else {
+        return login_shell(Some(&project.path));
+    };
+
+    let ssh = laravel::config().section::<Ssh>().clone();
+    let connect_timeout = Duration::from(ssh.connect_timeout).as_secs().max(1);
+    // Not BatchMode, unlike commands::run: this is a real terminal, so ssh may ask for a password
+    // or a host key there.
+    let args = vec![
+        "-t".to_owned(),
+        "-o".to_owned(),
+        format!("ConnectTimeout={connect_timeout}"),
+        destination.clone(),
+        format!(r#"cd -- {} && exec "$SHELL" -l"#, commands::quote(&project.path)),
+    ];
+
+    Shell {
+        program: ssh.program,
+        args,
+        ..login_shell(None)
+    }
 }
 
 /// The user's login shell, started in `cwd`, or in their home folder without one.

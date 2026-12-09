@@ -64,5 +64,5 @@
 </div>
 
 {#if isOpenProjectDialogOpen && local}
-    <OpenProjectDialog environment={local} onClose={() => (isOpenProjectDialogOpen = false)} />
+    <OpenProjectDialog {environments} onClose={() => (isOpenProjectDialogOpen = false)} />
 {/if}

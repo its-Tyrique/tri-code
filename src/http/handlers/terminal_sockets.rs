@@ -6,7 +6,7 @@ use axum::response::{IntoResponse, Response};
 use laravel::prelude::*;
 use serde::Deserialize;
 
-use crate::models::Project;
+use crate::models::{Environment, Project};
 use crate::services::terminals::{self, Attachment, Event, Terminals};
 
 #[laravel::query]
@@ -23,7 +23,7 @@ struct Resize {
     rows: u16,
 }
 
-/// Attaches to a Project's Terminal, started in the Project's folder.
+/// Attaches to a Project's Terminal, started in the Project's folder on its Environment.
 pub async fn show(
     project: Project,
     headers: HeaderMap,
@@ -38,7 +38,13 @@ pub async fn show(
 
     match upgrade {
         Ok(upgrade) => upgrade.on_upgrade(async move |mut socket| {
-            let shell = terminals::login_shell(Some(&project.path));
+            let shell = match Environment::find_or_fail(project.environment_id).await {
+                Ok(environment) => terminals::project_shell(&project, &environment),
+                Err(error) => {
+                    let _ = socket.send(Message::Text(format!("\r\n{error}\r\n").into())).await;
+                    return;
+                }
+            };
             match terminals
                 .attach(&project.terminal_key(), shell, attach.cols, attach.rows)
                 .await
