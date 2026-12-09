@@ -50,16 +50,21 @@ pub async fn connection_problem(environment: &Environment) -> Option<String> {
     match run(environment, &["true"], timeout).await {
         Ok(result) if result.successful() => None,
         Ok(result) => Some(failure_message(&result)),
-        Err(error) => {
-            if let Some(timed_out) = error.downcast_ref::<ProcessTimedOut>() {
-                return Some(format!("No answer from {destination} within {}", timed_out.timeout()));
-            }
-            if let Some(io_error) = error.downcast_ref::<io::Error>() {
-                return Some(format!("Couldn't run {}: {io_error}", ssh.program));
-            }
-            Some(error.to_string())
-        }
+        Err(error) => Some(error_message(destination, &error)),
     }
+}
+
+/// Why `run` on `destination` returned an error: it timed out, or ssh couldn't be started.
+pub fn error_message(destination: &str, error: &laravel::Error) -> String {
+    if let Some(timed_out) = error.downcast_ref::<ProcessTimedOut>() {
+        return format!("No answer from {destination} within {}", timed_out.timeout());
+    }
+    if let Some(io_error) = error.downcast_ref::<io::Error>() {
+        let program = laravel::config().section::<Ssh>().program.clone();
+        return format!("Couldn't run {program}: {io_error}");
+    }
+
+    error.to_string()
 }
 
 fn ssh_command(destination: &str, command: &[&str]) -> Vec<String> {
@@ -83,7 +88,7 @@ fn ssh_command(destination: &str, command: &[&str]) -> Vec<String> {
 }
 
 /// ssh hands the remote command to the remote user's shell as one string, so each argument is quoted for it...
-fn quote(argument: &str) -> String {
+pub fn quote(argument: &str) -> String {
     let is_plain = !argument.is_empty()
         && argument
             .chars()
@@ -97,7 +102,7 @@ fn quote(argument: &str) -> String {
 }
 
 /// ssh's last line of stderr is the reason, such as "Could not resolve hostname pi.lan".
-fn failure_message(result: &ProcessResult) -> String {
+pub fn failure_message(result: &ProcessResult) -> String {
     let error_output = result.error_output();
     let last_line = error_output.lines().map(str::trim).rfind(|line| !line.is_empty());
 

@@ -139,24 +139,6 @@ async fn a_missing_path_or_a_file_is_a_validation_error(app: Application) -> lar
 }
 
 #[laravel::test]
-async fn folders_on_an_ssh_environment_are_refused_for_now(app: Application) -> laravel::Result<()> {
-    let home_lab = create!(Environment {
-        name: "Home lab",
-        destination: "pi@pi.lan",
-        position: 1
-    })
-    .await?;
-
-    app.get(folders_url(&home_lab, "path=/"))
-        .header("accept", "application/json")
-        .await
-        .assert_unprocessable()
-        .assert_invalid_messages(&[("path", "can't be browsed yet")]);
-
-    Ok(())
-}
-
-#[laravel::test]
 async fn opening_a_folder_adds_a_project_named_after_it_last_in_its_environment(
     app: Application,
 ) -> laravel::Result<()> {
