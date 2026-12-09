@@ -1,6 +1,7 @@
 <script lang="ts">
     import Shortcut from '@/components/Shortcut.svelte';
     import WindowFrame from '@/components/WindowFrame.svelte';
+    import { neighbour, type Direction } from '@/lib/neighbour';
     import { shortcutFor } from '@/lib/shortcuts';
     import { tile } from '@/lib/tile';
     import type { Window } from '@/types/workspace';
@@ -21,6 +22,12 @@
     let height = $state(0);
     let isResizing = $state(true);
     let rects = $derived(tile(windows.length, ratio, width, height, gap));
+
+    /** The Window beside the focused one that way, as laid out now, or null when there is none. */
+    export function neighbourOf(direction: Direction): number | null {
+        const from = windows.findIndex((window) => window.id === focusedWindowId);
+        return windows[neighbour(rects, from, direction)]?.id ?? null;
+    }
 
     function measure(canvas: HTMLElement) {
         let settle: ReturnType<typeof setTimeout> | undefined;

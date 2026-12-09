@@ -23,6 +23,11 @@ export const keyTable = {
     openProject: { mac: 'Mod+O', other: 'Mod+O' },
     newWindow: { mac: 'Mod+T', other: 'Alt+Enter' },
     closeWindow: { mac: 'Mod+W', other: 'Alt+W' },
+    // Focus moves as in a tiling window manager: ⌥⌘ arrows on a Mac, vim's H J K L elsewhere.
+    focusLeft: { mac: 'Alt+Mod+ArrowLeft', other: 'Alt+H' },
+    focusDown: { mac: 'Alt+Mod+ArrowDown', other: 'Alt+J' },
+    focusUp: { mac: 'Alt+Mod+ArrowUp', other: 'Alt+K' },
+    focusRight: { mac: 'Alt+Mod+ArrowRight', other: 'Alt+L' },
 } satisfies Record<string, KeyBinding>;
 
 export type KeyAction = keyof typeof keyTable;
@@ -36,7 +41,15 @@ export function shortcutFor(action: KeyAction, mac = isMac): string {
 // macOS orders modifiers ⌃ ⌥ ⇧ ⌘ and writes them without separators.
 const macOrder = ['Ctrl', 'Alt', 'Shift', 'Mod'];
 const macSymbols: Record<string, string> = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Mod: '⌘' };
-const keySymbols: Record<string, string> = { Enter: '↩', Escape: 'Esc', Backspace: '⌫', ArrowUp: '↑', ArrowDown: '↓' };
+const keySymbols: Record<string, string> = {
+    Enter: '↩',
+    Escape: 'Esc',
+    Backspace: '⌫',
+    ArrowLeft: '←',
+    ArrowDown: '↓',
+    ArrowUp: '↑',
+    ArrowRight: '→',
+};
 
 /** The parts of a shortcut as the OS shows them, one per keycap. */
 export function shortcutKeys(shortcut: string, mac = isMac): string[] {

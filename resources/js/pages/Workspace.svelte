@@ -3,8 +3,9 @@
     import OpenProjectDialog from '@/components/OpenProjectDialog.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
     import Sidebar from '@/components/Sidebar.svelte';
-    import { matchesShortcut, shortcutFor, shortcutLabel } from '@/lib/shortcuts';
-    import { closeWindow, openWindow } from '@/lib/windows';
+    import type { Direction } from '@/lib/neighbour';
+    import { matchesShortcut, shortcutFor, shortcutLabel, type KeyAction } from '@/lib/shortcuts';
+    import { closeWindow, focusWindow, openWindow } from '@/lib/windows';
     import { Plus } from '@lucide/svelte';
     import type { Environment, Window } from '@/types/workspace';
 
@@ -23,6 +24,14 @@
         environments.flatMap((environment) => environment.projects).find((project) => project.id === openProjectId),
     );
     let isOpenProjectDialogOpen = $state(false);
+    let canvas: ReturnType<typeof Canvas> | undefined = $state();
+
+    const focusKeys: [KeyAction, Direction][] = [
+        ['focusLeft', 'left'],
+        ['focusDown', 'down'],
+        ['focusUp', 'up'],
+        ['focusRight', 'right'],
+    ];
 
     // DESIGN.md: `primary` is the open Project's colour, everywhere in the app.
     $effect(() => {
@@ -34,6 +43,7 @@
     function onWindowKeydown(event: KeyboardEvent) {
         // ...but not from a dialog, where the Canvas's Windows are out of reach.
         const isOnCanvas = !(event.target instanceof Element && event.target.closest('dialog'));
+        const focusKey = focusKeys.find(([action]) => matchesShortcut(event, shortcutFor(action)));
 
         if (matchesShortcut(event, shortcutFor('openProject'))) {
             isOpenProjectDialogOpen = true;
@@ -41,6 +51,9 @@
             openWindow(openProject.id);
         } else if (isOnCanvas && focusedWindowId !== null && matchesShortcut(event, shortcutFor('closeWindow'))) {
             closeWindow(focusedWindowId);
+        } else if (isOnCanvas && canvas && focusKey) {
+            const windowId = canvas.neighbourOf(focusKey[1]);
+            if (windowId !== null) focusWindow(windowId);
         } else {
             return;
         }
@@ -80,7 +93,7 @@
         {#if openProject}
             <!-- A new Canvas per Project: switching detaches its Terminals and attaches the other's. -->
             {#key openProject.id}
-                <Canvas {windows} {focusedWindowId} />
+                <Canvas bind:this={canvas} {windows} {focusedWindowId} />
             {/key}
         {:else}
             <main class="grid min-h-0 grow place-items-center bg-canvas text-muted-foreground">

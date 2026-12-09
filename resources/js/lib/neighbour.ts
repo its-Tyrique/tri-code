@@ -1,10 +1,4 @@
-/** A Window's place on the Canvas, in px. */
-export interface Rect {
-    x: number;
-    y: number;
-    w: number;
-    h: number;
-}
+import type { Rect } from './tile';
 
 export type Direction = 'left' | 'right' | 'up' | 'down';
 
@@ -25,21 +19,21 @@ export function neighbour(rects: Rect[], from: number, direction: Direction): nu
     if (!origin) return rects.length > 0 ? 0 : -1;
 
     const [dx, dy] = steps[direction];
-    const cx = origin.x + origin.w / 2;
-    const cy = origin.y + origin.h / 2;
+    const cx = origin.x + origin.width / 2;
+    const cy = origin.y + origin.height / 2;
     let best = -1;
     let bestScore = Infinity;
 
     rects.forEach((other, index) => {
-        if (index === from || other.w <= 0 || other.h <= 0) return;
+        if (index === from || other.width <= 0 || other.height <= 0) return;
 
-        const overlapX = Math.min(origin.x + origin.w, other.x + other.w) - Math.max(origin.x, other.x);
-        const overlapY = Math.min(origin.y + origin.h, other.y + other.h) - Math.max(origin.y, other.y);
+        const overlapX = Math.min(origin.x + origin.width, other.x + other.width) - Math.max(origin.x, other.x);
+        const overlapY = Math.min(origin.y + origin.height, other.y + other.height) - Math.max(origin.y, other.y);
         if (dx !== 0 && overlapY <= 0) return;
         if (dy !== 0 && overlapX <= 0) return;
 
-        const vx = other.x + other.w / 2 - cx;
-        const vy = other.y + other.h / 2 - cy;
+        const vx = other.x + other.width / 2 - cx;
+        const vy = other.y + other.height / 2 - cy;
         const along = vx * dx + vy * dy;
         const across = Math.abs(dx !== 0 ? vy : vx);
         if (along <= 1) return;
