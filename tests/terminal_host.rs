@@ -6,17 +6,8 @@ use std::time::Duration;
 use app::services::terminal_host::{self, Shell, ToHost};
 use app::services::terminals::{Attachment, Event, Terminals, login_shell};
 
-/// A host served in-process, and a client that finds it through its own info file.
 fn host() -> Terminals {
-    let info = terminal_host::serve().expect("the host starts");
-    let folder = std::env::temp_dir().join(format!("tri-code-host-{}-{}", std::process::id(), info.port));
-    std::fs::create_dir_all(&folder).unwrap();
-    let info_file = folder.join("terminal-host.json");
-    let json = serde_json::json!({ "port": info.port, "token": info.token });
-    std::fs::write(&info_file, json.to_string()).unwrap();
-
-    // Never launched: the host is already there.
-    Terminals::new(info_file, PathBuf::from("/nonexistent"))
+    app::testing::terminal_host()
 }
 
 async fn output_until(terminal: &mut Attachment, needle: &str) -> String {
@@ -174,4 +165,54 @@ async fn a_terminal_starts_in_the_folder_it_is_given() {
     terminal.write(b"echo \"cwd=$(pwd)=\"\r").await.unwrap();
     output_until(&mut terminal, &format!("cwd={}=", folder.display())).await;
     terminal.kill().await.unwrap();
+}
+
+async fn exited(terminal: &mut Attachment) -> bool {
+    let wait = async {
+        loop {
+            match terminal.events.recv().await {
+                Some(Event::Exited(_)) | None => return,
+                Some(Event::Output(_)) => {}
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), wait).await.is_ok()
+}
+
+#[laravel::test]
+async fn killing_a_running_terminal_by_its_key_ends_it() {
+    let terminals = host();
+    let mut terminal = terminals.attach("doomed", login_shell(None), 80, 24).await.unwrap();
+
+    assert!(terminals.kill("doomed").await.unwrap());
+    assert!(exited(&mut terminal).await, "the terminal did not exit");
+
+    let mut fresh = terminals.attach("doomed", login_shell(None), 80, 24).await.unwrap();
+    assert!(fresh.started);
+    fresh.kill().await.unwrap();
+}
+
+#[laravel::test]
+async fn killing_a_key_with_no_terminal_starts_nothing() {
+    let terminals = host();
+
+    assert!(!terminals.kill("nobody").await.unwrap());
+    assert!(!terminals.kill("nobody").await.unwrap());
+
+    let mut first = terminals.attach("nobody", login_shell(None), 80, 24).await.unwrap();
+    assert!(first.started, "a kill left a terminal behind");
+    first.kill().await.unwrap();
+}
+
+#[laravel::test]
+async fn killing_with_no_host_running_launches_none() {
+    let folder = std::env::temp_dir().join(format!("tri-code-no-host-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let info_file = folder.join("terminal-host.json");
+    let _ = std::fs::remove_file(&info_file);
+    // A launch would fail on this program, and leave no info file.
+    let terminals = Terminals::new(info_file.clone(), PathBuf::from("/nonexistent"));
+
+    assert!(!terminals.kill("project-1").await.unwrap());
+    assert!(!info_file.exists());
 }

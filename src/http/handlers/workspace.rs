@@ -10,11 +10,7 @@ pub async fn show() -> laravel::Result<Page> {
         .order_by(Environment::id)
         .get()
         .await?;
-    let open_project = Project::query()
-        .filter(!Project::opened_at.is_null())
-        .order_by(Project::opened_at.desc())
-        .first()
-        .await?;
+    let open_project = Project::query().scope(Project::opened_last).first().await?;
 
     Ok(inertia::render(
         "Workspace",

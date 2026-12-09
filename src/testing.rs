@@ -27,3 +27,16 @@ pub fn configure() -> ApplicationBuilder {
         ])
         .refresh_database()
 }
+
+/// A Terminal Host served in this process, and a client that finds it through its own info file, so
+/// a test never launches, or reaches, the host the app runs with.
+pub fn terminal_host() -> crate::services::terminals::Terminals {
+    let info = crate::services::terminal_host::serve().expect("the host starts");
+    let folder = std::env::temp_dir().join(format!("tri-code-host-{}-{}", std::process::id(), info.port));
+    std::fs::create_dir_all(&folder).expect("the info folder is made");
+    let info_file = folder.join("terminal-host.json");
+    std::fs::write(&info_file, serde_json::to_vec(&info).expect("the info serializes")).expect("the info is written");
+
+    // Never launched: the host is already there.
+    crate::services::terminals::Terminals::new(info_file, std::path::PathBuf::from("/nonexistent"))
+}

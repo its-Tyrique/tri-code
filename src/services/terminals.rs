@@ -66,6 +66,7 @@ impl Terminals {
                 FromHost::Attached { started } => started,
                 FromHost::Refused { reason } => return Err(io::Error::other(reason)),
                 FromHost::Exited { .. } => return Err(io::Error::other("the terminal exited")),
+                FromHost::Killed { .. } => return Err(io::Error::other("the terminal host answered out of turn")),
             },
             _ => return Err(io::Error::other("the terminal host did not answer")),
         };
@@ -75,6 +76,35 @@ impl Terminals {
             events: spawn_events(reader),
             writer,
         })
+    }
+
+    /// Ends the terminal at `key`, answering whether one ran there. Never starts the host: when it
+    /// isn't running, no terminal is either.
+    pub async fn kill(&self, key: &str) -> io::Result<bool> {
+        let connected = {
+            // Waits out a launch in progress, whose attach may be about to start this very key.
+            let _launching = self.launching.lock().await;
+            self.try_connect().await
+        };
+        let Ok((stream, info)) = connected else {
+            return Ok(false);
+        };
+        let (mut reader, mut writer) = stream.into_split();
+        let kill = ToHost::KillTerminal {
+            token: info.token,
+            protocol: terminal_host::PROTOCOL,
+            key: key.to_owned(),
+        };
+        writer.write_all(&terminal_host::json_frame(&kill)).await?;
+
+        match read_frame(&mut reader).await? {
+            (KIND_JSON, payload) => match serde_json::from_slice(&payload)? {
+                FromHost::Killed { was_running } => Ok(was_running),
+                FromHost::Refused { reason } => Err(io::Error::other(reason)),
+                _ => Err(io::Error::other("the terminal host answered out of turn")),
+            },
+            _ => Err(io::Error::other("the terminal host did not answer")),
+        }
     }
 
     async fn connect(&self) -> io::Result<(TcpStream, Info)> {

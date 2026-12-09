@@ -1,9 +1,11 @@
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::time::Timestamp;
 use laravel::validation::Sometimes;
 
-use crate::models::Environment;
+use crate::models::{Environment, Project};
 use crate::services::commands;
+use crate::services::terminals::Terminals;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -27,6 +29,9 @@ pub struct StoreEnvironment {
 pub struct UpdateEnvironment {
     #[validate(required)]
     pub collapsed: Sometimes<bool>,
+    /// Only the label: the destination stays as it was added.
+    #[validate(required, max_length(255))]
+    pub name: Sometimes<String>,
 }
 
 /// Saves the Environment even when its connection test fails, so a host that is down now can be added.
@@ -47,5 +52,28 @@ pub async fn store(Valid(input): Valid<StoreEnvironment>) -> laravel::Result<Red
 
 pub async fn update(mut environment: Environment, Valid(input): Valid<UpdateEnvironment>) -> laravel::Result<Redirect> {
     update!(environment { ..input }).await?;
+    Ok(Redirect::back())
+}
+
+/// Removes an ssh Environment with its Projects, ending their Terminals; their folders stay. Local
+/// is where Projects can always be added, so it can't be removed.
+pub async fn destroy(environment: Environment, terminals: Inject<Terminals>) -> laravel::Result<Redirect> {
+    laravel::abort_if(environment.destination.is_none(), 403)?;
+
+    let projects = Project::query()
+        .filter(Project::environment_id.eq(environment.id))
+        .get()
+        .await?;
+    for project in &projects {
+        terminals.kill(&project.terminal_key()).await?;
+    }
+
+    let open_project = Project::query().scope(Project::opened_last).first().await?;
+    if open_project.is_some_and(|open| open.environment_id == environment.id) {
+        update!(Project::query() { opened_at: None::<Timestamp> }).await?;
+    }
+    // Its Projects go with it: their foreign key cascades.
+    environment.delete().await?;
+
     Ok(Redirect::back())
 }

@@ -5,8 +5,9 @@
 //!
 //! Each attached terminal is one loopback TCP connection. Its first frame is `Attach`, carrying the
 //! token from the info file and the terminal's key; the host starts the terminal if the key is new,
-//! replays its recent output, then streams. A frame is `u32 length, u8 kind, payload`. Nothing here
-//! knows about Laravel or Tauri.
+//! replays its recent output, then streams. A connection whose first frame is `KillTerminal` instead
+//! ends the terminal under a key, if one runs, without starting or attaching to anything. A frame is
+//! `u32 length, u8 kind, payload`. Nothing here knows about Laravel or Tauri.
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
@@ -61,6 +62,12 @@ pub enum ToHost {
         rows: u16,
     },
     Kill,
+    /// The first frame of a connection that only ends the terminal at `key`.
+    KillTerminal {
+        token: String,
+        protocol: u32,
+        key: String,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
@@ -69,6 +76,7 @@ pub enum FromHost {
     Attached { started: bool },
     Refused { reason: String },
     Exited { code: i32 },
+    Killed { was_running: bool },
 }
 
 pub fn frame(kind: u8, payload: &[u8]) -> Vec<u8> {
@@ -204,9 +212,21 @@ fn handle(host: &Shared, stream: TcpStream, token: &str) -> io::Result<()> {
 
     reader.set_read_timeout(Some(Duration::from_secs(5)))?;
     let (kind, payload) = read_frame(&mut reader)?;
-    let attach = (kind == KIND_JSON)
+    let first = (kind == KIND_JSON)
         .then(|| serde_json::from_slice::<ToHost>(&payload).ok())
         .flatten();
+    if let Some(ToHost::KillTerminal {
+        token: given,
+        protocol,
+        key,
+    }) = first
+    {
+        if !admitted(&given, protocol, token, &mut writer)? {
+            return Ok(());
+        }
+        let was_running = kill(host, &key);
+        return writer.write_all(&json_frame(&FromHost::Killed { was_running }));
+    }
     let Some(ToHost::Attach {
         token: given,
         protocol,
@@ -214,16 +234,12 @@ fn handle(host: &Shared, stream: TcpStream, token: &str) -> io::Result<()> {
         cols,
         rows,
         shell,
-    }) = attach
+    }) = first
     else {
         return Ok(());
     };
-    if !same(&given, token) {
+    if !admitted(&given, protocol, token, &mut writer)? {
         return Ok(());
-    }
-    if protocol != PROTOCOL {
-        let reason = format!("the terminal host speaks protocol {PROTOCOL}, not {protocol}");
-        return writer.write_all(&json_frame(&FromHost::Refused { reason }));
     }
     reader.set_read_timeout(None)?;
 
@@ -247,6 +263,32 @@ fn handle(host: &Shared, stream: TcpStream, token: &str) -> io::Result<()> {
     }
 
     result
+}
+
+/// Whether a connection's first frame may go on: a wrong token gets no answer at all, another
+/// protocol is told why.
+fn admitted(given: &str, protocol: u32, token: &str, writer: &mut TcpStream) -> io::Result<bool> {
+    if !same(given, token) {
+        return Ok(false);
+    }
+    if protocol != PROTOCOL {
+        let reason = format!("the terminal host speaks protocol {PROTOCOL}, not {protocol}");
+        writer.write_all(&json_frame(&FromHost::Refused { reason }))?;
+        return Ok(false);
+    }
+
+    Ok(true)
+}
+
+/// Ends the terminal at `key`; its waiting thread removes it and tells its viewer it exited.
+fn kill(host: &Shared, key: &str) -> bool {
+    match lock(host).sessions.get_mut(key) {
+        Some(session) => {
+            let _ = session.killer.kill();
+            true
+        }
+        None => false,
+    }
 }
 
 fn attach_viewer(

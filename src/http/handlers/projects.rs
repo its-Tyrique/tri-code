@@ -2,10 +2,12 @@ use std::path::Path;
 
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::time::Timestamp;
+use laravel::validation::{Sometimes, invalid};
 
 use crate::models::{Environment, Project};
 use crate::services::folders;
+use crate::services::terminals::Terminals;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -14,6 +16,14 @@ pub struct StoreProject {
     pub environment: u64,
     #[validate(required, max_length(4096))]
     pub path: String,
+}
+
+#[laravel::input(fills = Project)]
+#[validate(anyone)]
+pub struct UpdateProject {
+    /// Only the label: the Project's folder stays where it is.
+    #[validate(required, max_length(255))]
+    pub name: Sometimes<String>,
 }
 
 /// Adds the folder as a Project on its Environment and opens it; a folder that already is one is opened.
@@ -52,6 +62,25 @@ pub async fn store(Valid(input): Valid<StoreProject>) -> laravel::Result<Redirec
         opened_at: laravel::now(),
     })
     .await?;
+
+    Ok(Redirect::back())
+}
+
+pub async fn update(mut project: Project, Valid(input): Valid<UpdateProject>) -> laravel::Result<Redirect> {
+    update!(project { ..input }).await?;
+    Ok(Redirect::back())
+}
+
+/// Removes the Project from the sidebar and ends its Terminal; its folder stays. Removing the open
+/// Project leaves none open, rather than falling back to the one opened before it.
+pub async fn destroy(project: Project, terminals: Inject<Terminals>) -> laravel::Result<Redirect> {
+    terminals.kill(&project.terminal_key()).await?;
+
+    let open_project = Project::query().scope(Project::opened_last).first().await?;
+    if open_project.is_some_and(|open| open.id == project.id) {
+        update!(Project::query() { opened_at: None::<Timestamp> }).await?;
+    }
+    project.delete().await?;
 
     Ok(Redirect::back())
 }
