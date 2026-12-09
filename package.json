@@ -1,0 +1,53 @@
+{
+    "name": "tri-code",
+    "version": "0.3.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "desktop": "cargo run --bin desktop",
+        "dev": "concurrently --kill-others --names server,queue,vite --prefix-colors blue,green,magenta \"bun run dev:server\" \"bun run dev:queue\" \"bun run dev:vite\"",
+        "dev:server": "nodemon --watch src --watch database/migrations --watch database/schema --watch Cargo.toml --watch Cargo.lock --watch .env --ext rs,sql,toml,lock,env --delay 300ms --signal SIGTERM --exec \"cargo run\"",
+        "dev:queue": "nodemon --watch src --watch database/migrations --watch database/schema --watch Cargo.toml --watch Cargo.lock --watch .env --ext rs,sql,toml,lock,env --delay 300ms --signal SIGTERM --exec \"cargo run --quiet -- queue:work\"",
+        "dev:vite": "vp dev",
+        "build": "vp build",
+        "build:ssr": "vp build && vp build --ssr",
+        "ssr": "node bootstrap/ssr/app.js",
+        "types:check": "tsc --noEmit && svelte-check --fail-on-warnings",
+        "check": "vp check && eslint --max-warnings 0 \"resources/js/**/*.svelte\" && prettier --check \"resources/js/**/*.svelte\"",
+        "check:fix": "vp check --fix && eslint --fix \"resources/js/**/*.svelte\" && prettier --write \"resources/js/**/*.svelte\""
+    },
+    "dependencies": {
+        "@inertiajs/svelte": "^3.11.0",
+        "@inertiajs/vite": "^3.8.0",
+        "@sveltejs/vite-plugin-svelte": "^7.3.3",
+        "@tailwindcss/vite": "^4.3.3",
+        "@xterm/addon-fit": "^0.11.0",
+        "@xterm/addon-webgl": "^0.19.0",
+        "@xterm/xterm": "^6.0.0",
+        "svelte": "^5.60.2",
+        "tailwindcss": "^4.3.3",
+        "typescript": "^5.9.3",
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+    },
+    "devDependencies": {
+        "@eslint/js": "^10.0.1",
+        "@types/node": "^22.13.5",
+        "concurrently": "^10.0.6",
+        "eslint": "^10.16.0",
+        "eslint-plugin-svelte": "^3.24.1",
+        "globals": "^17.15.0",
+        "laravel-vite-plugin": "^3.2.0",
+        "nodemon": "3.1.11",
+        "prettier": "^3.10.2",
+        "prettier-plugin-svelte": "^4.2.0",
+        "svelte-check": "^4.7.9",
+        "typescript-eslint": "^8.75.0",
+        "vite-plus": "1.8.0"
+    },
+    "overrides": {
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+    },
+    "engines": {
+        "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
+    }
+}

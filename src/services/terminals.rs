@@ -1,0 +1,174 @@
+use std::io;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use laravel::container::singleton;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::sync::{Mutex, mpsc};
+
+use crate::services::terminal_host::{self, FromHost, Info, KIND_BYTES, KIND_JSON, MAX_FRAME, Shell, ToHost};
+
+/// The app's way to the terminal host: attaches to terminals by key, starting the host first when
+/// it isn't running.
+pub struct Terminals {
+    info_file: PathBuf,
+    exe: PathBuf,
+    launching: Mutex<()>,
+}
+
+#[singleton]
+async fn terminals() -> laravel::Result<Terminals> {
+    // Absolute, because the host is started from wherever the app happens to be running.
+    let info_file = std::path::absolute(laravel::config().app.storage_path("app/terminal-host.json"))?;
+
+    Ok(Terminals::new(info_file, std::env::current_exe()?))
+}
+
+pub enum Event {
+    Output(Vec<u8>),
+    Exited(i32),
+}
+
+/// One terminal as seen by the app. Dropping it detaches; the terminal goes on in the host.
+pub struct Attachment {
+    pub started: bool,
+    pub events: mpsc::Receiver<Event>,
+    writer: OwnedWriteHalf,
+}
+
+impl Terminals {
+    pub fn new(info_file: PathBuf, exe: PathBuf) -> Self {
+        Self {
+            info_file,
+            exe,
+            launching: Mutex::new(()),
+        }
+    }
+
+    pub async fn attach(&self, key: &str, cols: u16, rows: u16) -> io::Result<Attachment> {
+        let (stream, info) = self.connect().await?;
+        let (mut reader, mut writer) = stream.into_split();
+        let attach = ToHost::Attach {
+            token: info.token,
+            protocol: terminal_host::PROTOCOL,
+            key: key.to_owned(),
+            cols,
+            rows,
+            shell: login_shell(),
+        };
+        writer.write_all(&terminal_host::json_frame(&attach)).await?;
+
+        let started = match read_frame(&mut reader).await? {
+            (KIND_JSON, payload) => match serde_json::from_slice(&payload)? {
+                FromHost::Attached { started } => started,
+                FromHost::Refused { reason } => return Err(io::Error::other(reason)),
+                FromHost::Exited { .. } => return Err(io::Error::other("the terminal exited")),
+            },
+            _ => return Err(io::Error::other("the terminal host did not answer")),
+        };
+
+        Ok(Attachment {
+            started,
+            events: spawn_events(reader),
+            writer,
+        })
+    }
+
+    async fn connect(&self) -> io::Result<(TcpStream, Info)> {
+        // One launch at a time: two terminals opening together must not start two hosts.
+        let _launching = self.launching.lock().await;
+        if let Ok(connected) = self.try_connect().await {
+            return Ok(connected);
+        }
+
+        let _ = tokio::fs::remove_file(&self.info_file).await;
+        terminal_host::launch(&self.exe, &self.info_file)?;
+        for _ in 0..50 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if let Ok(connected) = self.try_connect().await {
+                return Ok(connected);
+            }
+        }
+
+        Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "the terminal host did not start",
+        ))
+    }
+
+    async fn try_connect(&self) -> io::Result<(TcpStream, Info)> {
+        let info: Info = serde_json::from_slice(&tokio::fs::read(&self.info_file).await?)?;
+        let stream = TcpStream::connect(("127.0.0.1", info.port)).await?;
+        stream.set_nodelay(true)?;
+
+        Ok((stream, info))
+    }
+}
+
+impl Attachment {
+    pub async fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.writer.write_all(&terminal_host::frame(KIND_BYTES, bytes)).await
+    }
+
+    pub async fn resize(&mut self, cols: u16, rows: u16) -> io::Result<()> {
+        self.writer
+            .write_all(&terminal_host::json_frame(&ToHost::Resize { cols, rows }))
+            .await
+    }
+
+    pub async fn kill(&mut self) -> io::Result<()> {
+        self.writer.write_all(&terminal_host::json_frame(&ToHost::Kill)).await
+    }
+}
+
+/// Frames are read on their own task: a read cut off halfway by `select!` would lose its place.
+fn spawn_events(mut reader: OwnedReadHalf) -> mpsc::Receiver<Event> {
+    let (sender, receiver) = mpsc::channel(64);
+
+    tokio::spawn(async move {
+        while let Ok((kind, payload)) = read_frame(&mut reader).await {
+            let event = match kind {
+                KIND_BYTES => Event::Output(payload),
+                _ => match serde_json::from_slice(&payload) {
+                    Ok(FromHost::Exited { code }) => Event::Exited(code),
+                    _ => continue,
+                },
+            };
+            if sender.send(event).await.is_err() {
+                break;
+            }
+        }
+    });
+
+    receiver
+}
+
+async fn read_frame(reader: &mut OwnedReadHalf) -> io::Result<(u8, Vec<u8>)> {
+    let mut head = [0u8; 5];
+    reader.read_exact(&mut head).await?;
+    let length = u32::from_le_bytes([head[0], head[1], head[2], head[3]]) as usize;
+    if length > MAX_FRAME {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "frame too large"));
+    }
+
+    let mut payload = vec![0u8; length];
+    reader.read_exact(&mut payload).await?;
+
+    Ok((head[4], payload))
+}
+
+fn login_shell() -> Shell {
+    Shell {
+        program: std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into()),
+        args: vec!["-l".into()],
+        cwd: std::env::home_dir().map(|home| home.to_string_lossy().into_owned()),
+        env: std::env::vars()
+            .chain([
+                ("TERM".into(), "xterm-256color".into()),
+                ("COLORTERM".into(), "truecolor".into()),
+            ])
+            .collect(),
+    }
+}

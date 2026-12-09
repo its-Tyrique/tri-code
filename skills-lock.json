@@ -1,0 +1,12 @@
+{
+    "skills": {
+        "handoff": {
+            "commit": "9169c92c5e536f285f006f878095963b4afc675e",
+            "computedHash": "1b0bcb3a4fc86b2fd3ced50146d519ae7a244097b56c9ae5c806e81654fddafb",
+            "skillPath": "skills/productivity/handoff/SKILL.md",
+            "source": "mattpocock/skills",
+            "sourceType": "github"
+        }
+    },
+    "version": 2
+}

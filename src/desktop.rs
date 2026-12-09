@@ -1,0 +1,102 @@
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use axum::extract::{Request, State};
+use axum::http::header::{COOKIE, HOST, SET_COOKIE};
+use axum::http::{HeaderValue, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Redirect, Response};
+use tokio::net::TcpListener;
+
+const BOOTSTRAP_PATH: &str = "/__desktop/bootstrap";
+const COOKIE_NAME: &str = "tri_desktop";
+
+/// The app served on a loopback port that only the window holding this launch's token may use.
+pub struct Server {
+    pub address: SocketAddr,
+    token: String,
+}
+
+impl Server {
+    pub fn bootstrap_url(&self) -> String {
+        format!("http://{}{BOOTSTRAP_PATH}?token={}", self.address, self.token)
+    }
+}
+
+pub async fn serve() -> laravel::Result<Server> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let token = random_token()?;
+
+    let app = crate::create();
+    app.boot().await?;
+
+    let guard = Arc::new(Guard {
+        host: address.to_string(),
+        token: token.clone(),
+    });
+    let router = app.into_router().layer(middleware::from_fn_with_state(guard, check));
+
+    tokio::spawn(async move {
+        if let Err(error) = axum::serve(listener, router).await {
+            tracing::error!(%error, "the desktop server stopped");
+        }
+    });
+
+    Ok(Server { address, token })
+}
+
+struct Guard {
+    host: String,
+    token: String,
+}
+
+async fn check(State(guard): State<Arc<Guard>>, request: Request, next: Next) -> Response {
+    // A Host check stops DNS rebinding: another site's name resolving to our port...
+    if request.headers().get(HOST).and_then(|host| host.to_str().ok()) != Some(guard.host.as_str()) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+
+    if request.uri().path() == BOOTSTRAP_PATH {
+        return bootstrap(&guard, &request);
+    }
+
+    if !has_cookie(&request, &guard.token) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+
+    next.run(request).await
+}
+
+fn bootstrap(guard: &Guard, request: &Request) -> Response {
+    let offered = request.uri().query().and_then(|query| query.strip_prefix("token="));
+    if offered != Some(guard.token.as_str()) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+
+    let cookie = format!("{COOKIE_NAME}={}; Path=/; HttpOnly; SameSite=Strict", guard.token);
+    let mut response = Redirect::to("/").into_response();
+    if let Ok(value) = HeaderValue::from_str(&cookie) {
+        response.headers_mut().insert(SET_COOKIE, value);
+    }
+
+    response
+}
+
+fn has_cookie(request: &Request, token: &str) -> bool {
+    request
+        .headers()
+        .get_all(COOKIE)
+        .iter()
+        .filter_map(|header| header.to_str().ok())
+        .flat_map(|header| header.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .any(|(name, value)| name == COOKIE_NAME && value == token)
+}
+
+fn random_token() -> laravel::Result<String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(std::io::Error::from)?;
+
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}

@@ -1,0 +1,37 @@
+# tri-code
+
+A desktop agent development environment: a sidebar of projects grouped by environment, and a canvas of windows where agents and shells run. Terms carried over from the old app keep its words; its full list is `CONTEXT.md` on `main`, ported here term by term as each feature is.
+
+## Language
+
+**Environment**:
+Where projects run: `local`, or an ssh destination. The sidebar shows one collapsible section per Environment, and one can exist with no projects. Chosen from design/sidebar.html (variant A).
+_Avoid_: Host group, machine, server
+
+**Project**:
+A folder on one Environment, opened in tri-code.
+_Avoid_: Workspace, repo
+
+**Canvas**:
+The area beside the sidebar where a project's Windows are tiled.
+_Avoid_: Layout, desktop, grid
+
+**Window**:
+One tile on the Canvas: a terminal, or later an editor, browser or issues panel.
+_Avoid_: Pane, panel, tab
+
+**Terminal**:
+A shell or agent running in a PTY, owned by the Terminal Host and named by its Terminal Key.
+_Avoid_: Session, console, PTY (in UI text)
+
+**Terminal Host**:
+The background process that owns every Terminal, so Terminals outlive the app.
+_Avoid_: Daemon, ptyd, PTY server
+
+**Terminal Key**:
+The name a Terminal is reached by. The same key always reaches the same Terminal until it exits.
+_Avoid_: Terminal id, session id
+
+**Attach**:
+Connecting a Window to a Terminal: its recent output is replayed, then its output streams. Closing the Window's connection **detaches**; the Terminal goes on.
+_Avoid_: Open, connect, reconnect
