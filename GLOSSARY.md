@@ -40,6 +40,14 @@ _Avoid_: Terminal id, session id
 Connecting a Window to a Terminal: its recent output is replayed, then its output streams. Closing the Window's connection **detaches**; the Terminal goes on.
 _Avoid_: Open, connect, reconnect
 
+**Command**:
+What a new Window runs: the login shell, or a program such as `claude` or `pi` run in a login shell, which carries on as a shell when the program exits. Each has a name and a lucide icon; for now they are fixed in config.
+_Avoid_: Agent (in UI text), preset, profile
+
+**New Window Menu**:
+The menu under the top bar's `+` that offers the Commands; choosing one opens a Window running it. The new-window key (`Mod+T` on a Mac, `Alt+Enter` elsewhere) opens the shell without it.
+_Avoid_: Tab menu, launcher
+
 **Open Project Dialog**:
 The `Mod+O` dialog (⌘O on a Mac, Ctrl+O elsewhere) (or the sidebar's Open project) that adds a folder on an Environment as a Project, through its Folder Picker. Opening a folder that is already a Project adds nothing.
 _Avoid_: Add project form, folder browser

@@ -6,6 +6,7 @@ use axum::response::{IntoResponse, Response};
 use laravel::prelude::*;
 use serde::Deserialize;
 
+use crate::config::commands;
 use crate::models::{Environment, Project, Window};
 use crate::services::terminal_host::Shell;
 use crate::services::terminals::{self, Attachment, Event, Terminals};
@@ -60,12 +61,13 @@ pub async fn show(
     }
 }
 
-/// The Project's shell; every Window runs the login shell until Commands come.
+/// The Window's Command in its Project's folder; a Command since gone from config is the login shell.
 async fn window_shell(window: &Window) -> laravel::Result<Shell> {
     let project = Project::find_or_fail(window.project_id).await?;
     let environment = Environment::find_or_fail(project.environment_id).await?;
+    let command = commands::find(&window.command).unwrap_or(commands::SHELL);
 
-    Ok(terminals::project_shell(&project, &environment))
+    Ok(terminals::project_shell(&project, &environment, command))
 }
 
 /// Closing the socket only detaches: the terminal goes on in the host until it exits.

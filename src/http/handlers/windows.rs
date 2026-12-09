@@ -1,9 +1,30 @@
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::validation::Sometimes;
+use laravel::validation::{Field, RuleError, Sometimes, ValidationRule};
 
+use crate::config::commands;
 use crate::models::{Project, Window};
 use crate::services::terminals::Terminals;
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct StoreWindow {
+    /// The id of the Command the Window runs; the login shell without one.
+    #[validate(KnownCommand)]
+    pub command: Option<String>,
+}
+
+/// One of the Commands in config, so a Window never stores a command line the menu didn't offer.
+pub struct KnownCommand;
+
+impl ValidationRule for KnownCommand {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        match field.value.and_then(|value| value.as_str()) {
+            Some(id) if commands::find(id).is_some() => Ok(()),
+            _ => Err(field.reject("The :attribute must be one of the Commands.")),
+        }
+    }
+}
 
 #[laravel::input]
 #[validate(anyone)]
@@ -15,8 +36,9 @@ pub struct UpdateWindow {
     pub workspace: Sometimes<i64>,
 }
 
-/// Opens a shell Window on the Project's active workspace, after its last Window, and focuses it.
-pub async fn store(project: Project) -> laravel::Result<Redirect> {
+/// Opens a Window running the Command (the login shell by default) on the Project's active
+/// workspace, after its last Window, and focuses it.
+pub async fn store(project: Project, Valid(input): Valid<StoreWindow>) -> laravel::Result<Redirect> {
     let last_position: Option<i64> = Window::query()
         .filter(Window::project_id.eq(project.id))
         .max(Window::position)
@@ -26,6 +48,7 @@ pub async fn store(project: Project) -> laravel::Result<Redirect> {
         project: &project,
         workspace: project.workspace,
         position: last_position.map_or(0, |position| position + 1),
+        command: input.command.unwrap_or_else(|| commands::SHELL.id.to_owned()),
         focused_at: laravel::now(),
     })
     .await?;
