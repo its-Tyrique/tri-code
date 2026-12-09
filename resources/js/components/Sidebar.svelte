@@ -5,9 +5,10 @@
     interface Props {
         environments: Environment[];
         openProjectId: number | null;
+        onOpenProject: () => void;
     }
 
-    let { environments, openProjectId }: Props = $props();
+    let { environments, openProjectId, onOpenProject }: Props = $props();
 
     // Avatar colours from the old app's palette, picked by name so a Project keeps its colour.
     const palette = ['#7aa2f7', '#e5a54b', '#c792ea', '#89ddff', '#4ec27a', '#f78c6c', '#ff9cac', '#a0a8b4'];
@@ -81,6 +82,7 @@
     <div class="grid gap-0.5 border-t border-edge p-1.5">
         <button
             class="flex h-7.5 w-full items-center gap-2.5 rounded-md px-2.5 text-muted hover:bg-raised hover:text-ink"
+            onclick={onOpenProject}
         >
             <span class="w-4 text-center">+</span>Open project
             <kbd class="ml-auto rounded border border-edge px-1.25 font-mono text-[11px] text-faint">Alt O</kbd>
