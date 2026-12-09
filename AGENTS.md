@@ -8,6 +8,7 @@ The desktop binary (`src/bin/desktop.rs`) serves the app on a random loopback po
 
 - **Look it up, don't guess it.** The Laravel for Rust API comes from the installed crate's docs, found by the `writing-laravel-rust-apps` skill; the app's own state from the commands under [Looking things up](#looking-things-up).
 - **Write to [CODING_STANDARDS.md](CODING_STANDARDS.md).** It is the rule set the `code-review` skill applies to every diff; read it before writing code.
+- **Draw to [DESIGN.md](DESIGN.md)** before touching anything that shows: its tokens and parts, and its design step for a new screen.
 - **Speak the [glossary](GLOSSARY.md).** Code, tests and UI text use its terms. A decision that is hard to reverse goes in `docs/adr/` (the `domain-modeling` skill writes both).
 - **Done means seen working.** All gates green (below), plus a test that exercises the change. A visible change also needs eyes on the window: launch it with `bun run desktop` and ask the user to check what you can't see.
 

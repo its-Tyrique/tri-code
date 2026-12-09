@@ -13,12 +13,33 @@
     let { project }: Props = $props();
     let host: HTMLDivElement;
 
+    // The old app's tri-dark terminal colours (DESIGN.md). Bright colours other than black and white
+    // are left to xterm, as the old app left them, so bold output looks the same.
+    const theme = {
+        background: '#0e0f12',
+        foreground: '#d6d8de',
+        cursor: '#d6d8de',
+        selectionBackground: '#3a3f4b',
+        black: '#15171c',
+        red: '#f7768e',
+        green: '#9ece6a',
+        yellow: '#e0af68',
+        blue: '#7aa2f7',
+        magenta: '#bb9af7',
+        cyan: '#7dcfff',
+        white: '#d6d8de',
+        brightBlack: '#7d828f',
+        brightWhite: '#d6d8de',
+    };
+
     onMount(() => {
         const terminal = new Terminal({
-            cursorBlink: true,
-            fontFamily: "'SF Mono', Menlo, monospace",
+            fontFamily: '"Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace',
             fontSize: 13,
-            theme: { background: '#0d0f12' },
+            cursorBlink: false,
+            scrollback: 5000,
+            allowProposedApi: true,
+            theme,
         });
         const fit = new FitAddon();
         terminal.loadAddon(fit);
@@ -67,4 +88,6 @@
     }
 </script>
 
-<div bind:this={host} class="h-full w-full"></div>
+<div class="h-full w-full bg-background pt-1.5 pl-2">
+    <div bind:this={host} class="h-full w-full"></div>
+</div>

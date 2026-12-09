@@ -122,21 +122,21 @@
 
 <dialog
     bind:this={dialog}
-    class="m-auto w-130 max-w-[calc(100%-2rem)] rounded-lg border border-edge bg-panel p-0 text-[13px] text-ink shadow-2xl backdrop:bg-black/50"
+    class="m-auto w-130 max-w-[calc(100%-2rem)] rounded-lg border border-border bg-card p-0 text-[13px] text-foreground shadow-2xl backdrop:bg-black/50"
     aria-labelledby="open-project-title"
     onclose={onClose}
     onkeydown={onDialogKeydown}
 >
-    <div class="flex h-10 items-center gap-2 border-b border-edge px-3.5">
-        <h2 id="open-project-title" class="text-xs font-semibold tracking-wide text-muted">Open project</h2>
-        <span class="ml-auto font-mono text-[11px] text-faint">{environment.name}</span>
+    <div class="flex h-10 items-center gap-2 border-b border-border px-3.5">
+        <h2 id="open-project-title" class="text-xs font-semibold tracking-wide text-muted-foreground">Open project</h2>
+        <span class="ml-auto font-mono text-[11px] text-muted-foreground">{environment.name}</span>
     </div>
 
     <div class="grid gap-2 p-3">
         <input
             bind:this={pathInput}
             bind:value={typedPath}
-            class="h-8 w-full rounded-md border border-edge bg-canvas px-2.5 font-mono text-xs text-ink outline-none focus:border-accent"
+            class="h-8 w-full rounded-md border border-border bg-canvas px-2.5 font-mono text-xs text-foreground outline-none focus:border-primary"
             aria-label="Folder path"
             spellcheck="false"
             autocomplete="off"
@@ -145,13 +145,13 @@
 
         <div
             bind:this={rows}
-            class="h-72 overflow-auto rounded-md border border-edge bg-canvas p-1"
+            class="h-72 overflow-auto rounded-md border border-border bg-canvas p-1"
             aria-busy={isLoading}
         >
             {#if listing?.parent}
                 {@const parent = listing.parent}
                 <button
-                    class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-muted hover:bg-raised hover:text-ink focus:bg-accent-bg focus:text-ink focus:outline-none"
+                    class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-muted-foreground hover:bg-accent hover:text-foreground focus:bg-primary/16 focus:text-foreground focus:outline-none"
                     onclick={() => goInto(parent)}
                     onkeydown={onRowKeydown}
                 >
@@ -160,38 +160,38 @@
             {/if}
             {#each listing?.folders ?? [] as folder (folder.path)}
                 <button
-                    class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-raised focus:bg-accent-bg focus:outline-none"
+                    class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-accent focus:bg-primary/16 focus:outline-none"
                     onclick={() => goInto(folder.path)}
                     onkeydown={onRowKeydown}
                 >
-                    <span class="w-4 text-center text-faint">▸</span>
+                    <span class="w-4 text-center text-muted-foreground">▸</span>
                     <span class="min-w-0 truncate">{folder.name}</span>
                 </button>
             {:else}
                 {#if listing !== null}
-                    <p class="px-2 py-1.5 text-xs text-faint">No folders here</p>
+                    <p class="px-2 py-1.5 text-xs text-muted-foreground">No folders here</p>
                 {/if}
             {/each}
         </div>
 
         {#if error !== null}
-            <p class="text-xs text-bad" role="alert">{error}</p>
+            <p class="text-xs text-destructive" role="alert">{error}</p>
         {/if}
     </div>
 
-    <div class="flex items-center gap-2 border-t border-edge px-3 py-2.5">
-        <label class="flex items-center gap-2 text-xs text-muted">
-            <input type="checkbox" class="accent-accent" checked={isShowingHidden} onchange={toggleHidden} />
+    <div class="flex items-center gap-2 border-t border-border px-3 py-2.5">
+        <label class="flex items-center gap-2 text-xs text-muted-foreground">
+            <input type="checkbox" class="accent-primary" checked={isShowingHidden} onchange={toggleHidden} />
             Show hidden folders
         </label>
         <button
-            class="ml-auto h-7.5 rounded-md px-3 text-muted hover:bg-raised hover:text-ink"
+            class="ml-auto h-7.5 rounded-md px-3 text-muted-foreground hover:bg-accent hover:text-foreground"
             onclick={() => dialog.close()}
         >
             Cancel
         </button>
         <button
-            class="h-7.5 rounded-md bg-accent px-3 font-medium text-canvas hover:opacity-90 disabled:opacity-50"
+            class="h-7.5 rounded-md bg-primary px-3 font-medium text-background hover:opacity-90 disabled:opacity-50"
             disabled={listing === null || isOpening}
             onclick={open}
         >

@@ -1,0 +1,82 @@
+# Design
+
+How tri-code looks and moves. The look is the old app's (`main`, v0.2.2), written down so every screen of the rewrite matches it. Code review checks a screen against this file and the design it was chosen from, as `CODING_STANDARDS.md` checks the code.
+
+## How a screen is designed
+
+1. **Reuse first.** A screen built from the parts below needs no design step.
+2. **References** for a screen with no precedent in the old app: real apps' screens from Mobbin, a few, named in the design file.
+3. **Variants**: `design/<feature>.html` (gitignored) with variants A–D, drawn with the tokens below. The user picks one; record it on the glossary term as "Chosen from design/<feature>.html (variant X)".
+4. **Check**: the built screen beside its variant, against this file. Anything this file doesn't cover is decided once and added here.
+
+## Tokens
+
+The tokens live in `resources/css/app.css`, under the usual semantic names (as in shadcn and superworker), with the old app's values. Components use only Tailwind classes made from them: `bg-background`, `text-muted-foreground`, `border-border`, `bg-primary`. A hex value in a component is a review finding. The dark theme is the default.
+
+| Token | Dark | Light | Use |
+|---|---|---|---|
+| `background` / `foreground` | #0e0f12 / #d6d8de | #fbfbfc / #23262d | Windows, inputs, the terminal; body text |
+| `canvas` | #0b0c0f | #e6e8ed | Behind the windows |
+| `card`, `popover`, `sidebar` | #15171c | #f1f2f5 | Bars and sidebar; dialogs and menus |
+| `primary` / `primary-foreground` | the open Project's colour, #7aa2f7 by default / #0e0f12 | the same mixed 76% with black / #fbfbfc | Primary action, focus ring, active tab, scrollbar thumb |
+| `secondary` | #232733 | #dfe2ea | Selected rows, segmented choice, keycaps, toasts |
+| `accent` (= `muted`) | #1c1f26 | #e6e8ee | Hovered rows and buttons |
+| `muted-foreground` | #7d828f | #6b7080 | Labels, secondary text, idle icons |
+| `border`, `input` | #24272f | #d9dce3 | Every border and divider |
+| `ring` | `primary` | `primary` | Focus |
+| `destructive` | #f7768e | #c4314b | Errors, unreachable, danger |
+| `success` | #9ece6a | #3d7a1c | Reachable, done |
+| `warning` | #e0af68 | #9a6400 | Blocked, needs attention |
+| `violet` | #bb9af7 | #7c4dbd | Renames, agents |
+| `scrim`, `shadow` | rgba(8,9,11,.6), rgba(0,0,0,.8) | rgba(30,34,44,.35), rgba(30,34,44,.22) | Behind dialogs; menus and dialogs |
+
+Project colours: #7aa2f7, #f7768e, #9ece6a, #bb9af7, #7dcfff, #ff9e64, #f5a3d0, #73daca. The active Project row is `primary` at 16%.
+
+## Type
+
+- UI: `system-ui, "Segoe UI", sans-serif`, 13px / 1.4. Text isn't selectable outside editors and terminals.
+- Mono: `"JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace` for paths, versions and the status line, at 11px.
+- Sizes: 12 and 11 most, 11.5 and 10.5 next; 16 only for a page title. Weight 600 for headers and labels, 400 otherwise.
+- Section labels: 11px, 600, uppercase, letter-spacing .06em, `muted`.
+- Numbers that change use `tabular-nums`.
+
+## Size and space
+
+- Sidebar 220px (a 48px rail collapsed); top bar 34px; status line 26px.
+- Sidebar: padding 4px 6px 8px. Project row: padding 4px, gap 8, radius 6, a 28px tile (radius 7, 16px icon). Environment header 20px.
+- Windows: 12px apart; radius 6, 1px `line`; focused, `accent` border plus a 1px `accent` ring. Title bar 28px, padding 0 4px 0 10px, its buttons 22px radius 4.
+- Radii: 4 small buttons and inputs, 5–6 rows, 6 windows, 8 menus and popovers, 10 dialogs.
+- Icons: lucide, 14px, stroke 2, `currentColor`; 16px in project tiles.
+
+## The terminal
+
+xterm.js with exactly these options; anything else changes how output looks.
+
+- Font: `"Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace`, 13px, line height 1, letter spacing 0. No fonts are bundled.
+- Cursor: block, not blinking. Scrollback 5000.
+- Theme (dark): background #0e0f12, foreground and cursor #d6d8de, selection #3a3f4b; black #15171c, red #f7768e, green #9ece6a, yellow #e0af68, blue #7aa2f7, magenta #bb9af7, cyan #7dcfff, white #d6d8de, brightBlack #7d828f, brightWhite #d6d8de. The other bright colours are left to xterm's defaults, as the old app left them.
+- Padding: 6px top, 8px left, none right or bottom, on `bg`.
+- WebGL while visible, the DOM renderer otherwise; links open with Cmd/Ctrl-click.
+
+## Parts
+
+- **Buttons**: no background or border at rest. Ghost: `muted`, hover `hover` + `text`. Bordered: 1px `line`, radius 4, padding 4px 12px, 12px. Primary: `accent` with `bg` text. Danger: `bad` with white. Disabled at .5 opacity. Pressed scales to .97.
+- **Inputs**: `bg`, 1px `line`, radius 4, height 26px, padding 0 8px. Focus turns the border `accent`, no outline.
+- **Focus** elsewhere: 1px `accent` outline, offset 1px (-1px on rows).
+- **Dialogs**: a native `<dialog>` that is itself the `scrim`; the box `panel`, 1px `line`, radius 10, shadow `0 30px 80px -20px shadow`. Header padding 10px 14px, 600, a bottom line, a 24px close button. Body 12px 14px. Footer right-aligned, gap 8, padding 10px 14px, a top line. Escape and a click outside close it.
+- **Menus**: `panel`, 1px `line`, radius 8, padding 4, min width 192, shadow `0 18px 50px -12px shadow`. Items 12.5px, padding 5px 8px, radius 5, `muted`, hover `hover` + `text`; shortcuts right-aligned as keycaps.
+- **Shortcuts** are written once in code (`Alt+O`, `Mod+Enter`; Mod is ⌘ on a Mac, Ctrl elsewhere) and shown as the user's OS shows them: `⌥O` on a Mac, `Alt+O` on Windows and Linux. Keycaps through `Shortcut.svelte`, running text through `shortcutLabel`; a shortcut typed out as text is a review finding.
+- **Keycaps**: 17px high, radius 3, bold 10px mono, a 3px bottom edge, `secondary`.
+- **Status dots**: 7px. Problems are written out under what they concern, in `warn`, with the fix beside them (Retry).
+- **Tooltips**: the native `title`.
+- **Scrollbars**: thumb `accent` 72% over `bg`; the sidebar hides its scrollbar.
+
+## Motion
+
+- 100ms for hover and press, 150ms for menus and toggles, 220ms for dialogs and tiling. Ease out `cubic-bezier(.2,.8,.2,1)`.
+- Menus fade and grow from .96; dialogs rise 6px from .97. New windows only fade, so the terminal's fit isn't disturbed.
+- Reduced motion keeps the fades and drops the movement.
+
+## Not yet
+
+The old app's other themes, density, corner and window styles, text size and custom fonts come with Settings. Until then the values above are the only ones.

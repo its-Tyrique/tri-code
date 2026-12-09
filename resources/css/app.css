@@ -6,21 +6,102 @@
 @source not '../../storage';
 @source not '../../target';
 
-@theme {
-    --font-sans: ui-sans-serif, system-ui, -apple-system, sans-serif;
-    --font-mono: 'SF Mono', Menlo, ui-monospace, monospace;
-    --color-canvas: #0d0f12;
-    --color-panel: #15181d;
-    --color-edge: #23272e;
-    --color-ink: #d6dae0;
-    --color-muted: #7d8590;
-    --color-raised: #1b1f25;
-    --color-faint: #4a515b;
-    --color-accent: #7aa2f7;
-    --color-accent-bg: #1d2638;
-    --color-ok: #4ec27a;
-    --color-warn: #e5a54b;
-    --color-bad: #e06c6c;
+/*
+ * tri-code's tokens, the old app's values under the usual semantic names (DESIGN.md).
+ * Components use only these: bg-background, text-muted-foreground, border-border, bg-primary...
+ * `--primary` is the open Project's colour; the page may set it on <html>.
+ */
+:root {
+    --background: #0e0f12;
+    --foreground: #d6d8de;
+    --canvas: #0b0c0f;
+    --card: #15171c;
+    --card-foreground: #d6d8de;
+    --popover: #15171c;
+    --popover-foreground: #d6d8de;
+    --sidebar: #15171c;
+    --sidebar-foreground: #d6d8de;
+    --primary: #7aa2f7;
+    --primary-foreground: #0e0f12;
+    --secondary: #232733;
+    --secondary-foreground: #d6d8de;
+    --muted: #1c1f26;
+    --muted-foreground: #7d828f;
+    --accent: #1c1f26;
+    --accent-foreground: #d6d8de;
+    --destructive: #f7768e;
+    --destructive-foreground: #ffffff;
+    --success: #9ece6a;
+    --warning: #e0af68;
+    --violet: #bb9af7;
+    --border: #24272f;
+    --input: #24272f;
+    --ring: var(--primary);
+    --scrim: rgb(8 9 11 / 0.6);
+    --shadow: rgb(0 0 0 / 0.8);
+    color-scheme: dark;
+}
+
+/* Light comes with Settings; its values are kept here so both themes stay one list. */
+:root[data-theme='light'] {
+    --background: #fbfbfc;
+    --foreground: #23262d;
+    --canvas: #e6e8ed;
+    --card: #f1f2f5;
+    --card-foreground: #23262d;
+    --popover: #f1f2f5;
+    --popover-foreground: #23262d;
+    --sidebar: #f1f2f5;
+    --sidebar-foreground: #23262d;
+    --primary: color-mix(in oklab, #7aa2f7 76%, #000);
+    --primary-foreground: #fbfbfc;
+    --secondary: #dfe2ea;
+    --secondary-foreground: #23262d;
+    --muted: #e6e8ee;
+    --muted-foreground: #6b7080;
+    --accent: #e6e8ee;
+    --accent-foreground: #23262d;
+    --destructive: #c4314b;
+    --success: #3d7a1c;
+    --warning: #9a6400;
+    --violet: #7c4dbd;
+    --border: #d9dce3;
+    --input: #d9dce3;
+    --scrim: rgb(30 34 44 / 0.35);
+    --shadow: rgb(30 34 44 / 0.22);
+    color-scheme: light;
+}
+
+@theme inline {
+    --font-sans: system-ui, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-canvas: var(--canvas);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+    --color-violet: var(--violet);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-scrim: var(--scrim);
 }
 
 html,
@@ -28,6 +109,29 @@ body,
 #app {
     height: 100%;
     margin: 0;
-    background: var(--color-canvas);
-    color: var(--color-ink);
+    background: var(--canvas);
+    color: var(--foreground);
+    font:
+        13px/1.4 system-ui,
+        'Segoe UI',
+        sans-serif;
+}
+
+* {
+    scrollbar-color: color-mix(in oklab, var(--primary) 72%, var(--background))
+        color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+
+@layer base {
+    *,
+    ::before,
+    ::after {
+        border-color: var(--border);
+    }
+
+    button:focus-visible,
+    select:focus-visible {
+        outline: 1px solid var(--ring);
+        outline-offset: 1px;
+    }
 }
