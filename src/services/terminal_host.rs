@@ -6,7 +6,8 @@
 //! Each attached terminal is one loopback TCP connection. Its first frame is `Attach`, carrying the
 //! token from the info file and the terminal's key; the host starts the terminal if the key is new,
 //! replays its recent output, then streams. A connection whose first frame is `KillTerminal` instead
-//! ends the terminal under a key, if one runs, without starting or attaching to anything. A frame is
+//! ends the terminal under a key, if one runs, without starting or attaching to anything; one whose
+//! first frame is `Reap` ends every terminal whose key it doesn't list. A frame is
 //! `u32 length, u8 kind, payload`. Nothing here knows about Laravel or Tauri.
 
 use std::collections::{HashMap, VecDeque};
@@ -68,6 +69,12 @@ pub enum ToHost {
         protocol: u32,
         key: String,
     },
+    /// The first frame of a connection that ends every terminal whose key isn't in `keep`.
+    Reap {
+        token: String,
+        protocol: u32,
+        keep: Vec<String>,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
@@ -77,6 +84,7 @@ pub enum FromHost {
     Refused { reason: String },
     Exited { code: i32 },
     Killed { was_running: bool },
+    Reaped { ended: Vec<String> },
 }
 
 pub fn frame(kind: u8, payload: &[u8]) -> Vec<u8> {
@@ -227,6 +235,18 @@ fn handle(host: &Shared, stream: TcpStream, token: &str) -> io::Result<()> {
         let was_running = kill(host, &key);
         return writer.write_all(&json_frame(&FromHost::Killed { was_running }));
     }
+    if let Some(ToHost::Reap {
+        token: given,
+        protocol,
+        keep,
+    }) = first
+    {
+        if !admitted(&given, protocol, token, &mut writer)? {
+            return Ok(());
+        }
+        let ended = reap(host, &keep);
+        return writer.write_all(&json_frame(&FromHost::Reaped { ended }));
+    }
     let Some(ToHost::Attach {
         token: given,
         protocol,
@@ -289,6 +309,25 @@ fn kill(host: &Shared, key: &str) -> bool {
         }
         None => false,
     }
+}
+
+/// Ends every terminal whose key isn't in `keep`, and names them.
+fn reap(host: &Shared, keep: &[String]) -> Vec<String> {
+    let mut state = lock(host);
+    let mut ended: Vec<String> = state
+        .sessions
+        .keys()
+        .filter(|key| !keep.contains(key))
+        .cloned()
+        .collect();
+    for key in &ended {
+        if let Some(session) = state.sessions.get_mut(key) {
+            let _ = session.killer.kill();
+        }
+    }
+    ended.sort();
+
+    ended
 }
 
 fn attach_viewer(
