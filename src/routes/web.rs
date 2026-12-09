@@ -1,6 +1,8 @@
 use laravel::prelude::*;
 
-use crate::http::handlers::{environment_checks, environment_folders, environments, open_project, projects, workspace};
+use crate::http::handlers::{
+    environment_checks, environment_folders, environments, open_project, projects, windows, workspace,
+};
 
 pub fn routes(route: &mut Router) {
     route.get("/", workspace::show);
@@ -13,6 +15,9 @@ pub fn routes(route: &mut Router) {
     route.patch("/projects/{project}", projects::update);
     route.delete("/projects/{project}", projects::destroy);
     route.post("/environments/{environment}/check", environment_checks::store);
+    route.post("/projects/{project}/windows", windows::store);
+    route.patch("/windows/{window}", windows::update);
+    route.delete("/windows/{window}", windows::destroy);
 
     route.fallback(async || laravel::abort(404));
 }

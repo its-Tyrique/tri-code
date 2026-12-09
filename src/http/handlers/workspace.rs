@@ -1,7 +1,7 @@
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::models::{Environment, Project};
+use crate::models::{Environment, Project, Window};
 
 pub async fn show() -> laravel::Result<Page> {
     let environments = Environment::query()
@@ -11,9 +11,20 @@ pub async fn show() -> laravel::Result<Page> {
         .get()
         .await?;
     let open_project = Project::query().scope(Project::opened_last).first().await?;
+    // The open Project's Windows on its active workspace, in tiling order.
+    let windows = match &open_project {
+        Some(project) => Window::on_workspace(project.id, project.workspace).await?,
+        None => Vec::new(),
+    };
+    let focused_window_id = Window::focused(&windows).map(|window| window.id);
 
     Ok(inertia::render(
         "Workspace",
-        props! { environments, openProjectId => open_project.map(|project| project.id) },
+        props! {
+            environments,
+            openProjectId => open_project.map(|project| project.id),
+            windows,
+            focusedWindowId => focused_window_id,
+        },
     ))
 }

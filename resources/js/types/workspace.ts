@@ -8,6 +8,22 @@ export interface Project {
     openedAt: string | null;
     /** Its avatar's colour, and the primary colour while it is open. */
     color: string;
+    /** The workspace the Canvas shows, 0 to 3. */
+    workspace: number;
+}
+
+/** One tile on the Canvas, with its own Terminal. */
+export interface Window {
+    id: number;
+    projectId: number;
+    /** Which of its Project's four workspaces it is on, 0 to 3. */
+    workspace: number;
+    /** Tiling order within the Project. */
+    position: number;
+    /** The Command its Terminal runs; `shell` is the login shell. */
+    command: string;
+    label: string | null;
+    focusedAt: string | null;
 }
 
 /** Where Projects run: Local (no destination), or an ssh destination. */

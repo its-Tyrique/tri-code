@@ -1,17 +1,24 @@
 <script lang="ts">
     import { onMount } from 'svelte';
-    import { Terminal } from '@xterm/xterm';
+    import { Terminal as XTerm } from '@xterm/xterm';
     import { FitAddon } from '@xterm/addon-fit';
     import { WebglAddon } from '@xterm/addon-webgl';
     import '@xterm/xterm/css/xterm.css';
 
     interface Props {
-        /** The Project whose Terminal this is: it attaches to the same shell, across app restarts. */
-        project: number;
+        /** The Window whose Terminal this is: it attaches to the same shell, across app restarts. */
+        windowId: number;
+        /** The focused Window's Terminal takes the keyboard. */
+        isFocused: boolean;
     }
 
-    let { project }: Props = $props();
+    let { windowId, isFocused }: Props = $props();
     let host: HTMLDivElement;
+    let terminal: XTerm | undefined = $state.raw();
+
+    $effect(() => {
+        if (isFocused) terminal?.focus();
+    });
 
     // The old app's tri-dark terminal colours (DESIGN.md). Bright colours other than black and white
     // are left to xterm, as the old app left them, so bold output looks the same.
@@ -33,7 +40,7 @@
     };
 
     onMount(() => {
-        const terminal = new Terminal({
+        const xterm = new XTerm({
             fontFamily: '"Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace',
             fontSize: 13,
             cursorBlink: false,
@@ -42,46 +49,45 @@
             theme,
         });
         const fit = new FitAddon();
-        terminal.loadAddon(fit);
-        terminal.open(host);
-        loadWebgl(terminal);
+        xterm.loadAddon(fit);
+        xterm.open(host);
+        loadWebgl(xterm);
         fit.fit();
 
-        const query = new URLSearchParams({ cols: `${terminal.cols}`, rows: `${terminal.rows}` });
+        const query = new URLSearchParams({ cols: `${xterm.cols}`, rows: `${xterm.rows}` });
         const socket = new WebSocket(
-            `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/projects/${project}/terminal?${query}`,
+            `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/windows/${windowId}/terminal?${query}`,
         );
         socket.binaryType = 'arraybuffer';
         const encoder = new TextEncoder();
         const isOpen = () => socket.readyState === WebSocket.OPEN;
-        const sendSize = () => isOpen() && socket.send(JSON.stringify({ cols: terminal.cols, rows: terminal.rows }));
+        const sendSize = () => isOpen() && socket.send(JSON.stringify({ cols: xterm.cols, rows: xterm.rows }));
 
-        socket.onopen = () => {
-            sendSize();
-            terminal.focus();
-        };
+        socket.onopen = () => sendSize();
         socket.onmessage = (event) => {
-            terminal.write(typeof event.data === 'string' ? event.data : new Uint8Array(event.data));
+            xterm.write(typeof event.data === 'string' ? event.data : new Uint8Array(event.data));
         };
-        socket.onclose = () => terminal.write('\r\n\x1b[2m[process exited]\x1b[0m\r\n');
+        socket.onclose = () => xterm.write('\r\n\x1b[2m[process exited]\x1b[0m\r\n');
 
-        const input = terminal.onData((data) => isOpen() && socket.send(encoder.encode(data)));
-        const resize = terminal.onResize(sendSize);
+        const input = xterm.onData((data) => isOpen() && socket.send(encoder.encode(data)));
+        const resize = xterm.onResize(sendSize);
         const observer = new ResizeObserver(() => fit.fit());
         observer.observe(host);
+        terminal = xterm;
 
         return () => {
+            terminal = undefined;
             observer.disconnect();
             input.dispose();
             resize.dispose();
             socket.close();
-            terminal.dispose();
+            xterm.dispose();
         };
     });
 
-    function loadWebgl(terminal: Terminal) {
+    function loadWebgl(xterm: XTerm) {
         try {
-            terminal.loadAddon(new WebglAddon());
+            xterm.loadAddon(new WebglAddon());
         } catch {
             // Without WebGL, xterm keeps its DOM renderer...
         }

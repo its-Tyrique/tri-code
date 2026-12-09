@@ -17,7 +17,7 @@ The area beside the sidebar where a project's Windows are tiled.
 _Avoid_: Layout, desktop, grid
 
 **Window**:
-One tile on the Canvas: a terminal, or later an editor, browser or issues panel.
+One tile on the Canvas, with its own Terminal (later also an editor, browser or issues panel). A Project's Windows live on one of its four workspaces, in tiling order: the first is the main Window, the rest stack beside it. The **focused Window** is the one focused last on its workspace, outlined in `primary`; closing it focuses the nearest Window before it, else the first. Closing a Window ends its Terminal.
 _Avoid_: Pane, panel, tab
 
 **Terminal**:
@@ -29,7 +29,7 @@ The background process that owns every Terminal, so Terminals outlive the app.
 _Avoid_: Daemon, ptyd, PTY server
 
 **Terminal Key**:
-The name a Terminal is reached by. The same key always reaches the same Terminal until it exits. A Project's Terminal Key comes from the Project, so the server, not the page, decides which shell a Window reaches.
+The name a Terminal is reached by. The same key always reaches the same Terminal until it exits. A Window's Terminal Key comes from the Window (`window-{id}`), so the server, not the page, decides which shell a Window reaches.
 _Avoid_: Terminal id, session id
 
 **Attach**:

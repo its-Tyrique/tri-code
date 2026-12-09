@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use laravel::validation::{Sometimes, invalid};
 
 use crate::models::project::COLORS;
-use crate::models::{Environment, Project};
+use crate::models::{Environment, Project, Window};
 use crate::services::folders;
 use crate::services::terminals::Terminals;
 
@@ -75,15 +75,19 @@ pub async fn update(mut project: Project, Valid(input): Valid<UpdateProject>) ->
     Ok(Redirect::back())
 }
 
-/// Removes the Project from the sidebar and ends its Terminal; its folder stays. Removing the open
+/// Removes the Project from the sidebar and ends its Windows' Terminals; its folder stays. Removing the open
 /// Project leaves none open, rather than falling back to the one opened before it.
 pub async fn destroy(project: Project, terminals: Inject<Terminals>) -> laravel::Result<Redirect> {
-    terminals.kill(&project.terminal_key()).await?;
+    let windows = Window::query().filter(Window::project_id.eq(project.id)).get().await?;
+    for window in &windows {
+        terminals.kill(&window.terminal_key()).await?;
+    }
 
     let open_project = Project::query().scope(Project::opened_last).first().await?;
     if open_project.is_some_and(|open| open.id == project.id) {
         update!(Project::query() { opened_at: None::<Timestamp> }).await?;
     }
+    // Its Windows go with it: their foreign key cascades.
     project.delete().await?;
 
     Ok(Redirect::back())

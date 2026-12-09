@@ -11,6 +11,7 @@ These gates own formatting, lint and types. A finding one of them would catch go
 - Rust: `cargo fmt`, `cargo clippy --all-targets` (no warnings), `cargo test`.
 - `.ts`: Vite Plus (`bun run check`), which also runs ESLint and Prettier on `.svelte`, since `vp` skips Svelte.
 - Types: `bun run types:check` (`tsc`, then `svelte-check`).
+- Unit tests: `bun test resources/js` for the pure `.ts` modules.
 
 ## Structure
 

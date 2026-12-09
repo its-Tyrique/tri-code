@@ -193,7 +193,7 @@ async fn read_frame(reader: &mut OwnedReadHalf) -> io::Result<(u8, Vec<u8>)> {
     Ok((head[4], payload))
 }
 
-/// The shell a Project's Terminal runs: the login shell in its folder on Local, or on an ssh
+/// The shell a Project's Windows run: the login shell in its folder on Local, or on an ssh
 /// Environment `ssh -t -o ConnectTimeout=<n> <destination> 'cd -- <folder> && exec "$SHELL" -l'`,
 /// a login shell on the host in that folder.
 pub fn project_shell(project: &Project, environment: &Environment) -> Shell {

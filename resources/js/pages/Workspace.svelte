@@ -1,19 +1,23 @@
 <script lang="ts">
+    import Canvas from '@/components/Canvas.svelte';
     import OpenProjectDialog from '@/components/OpenProjectDialog.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
-    import { matchesShortcut, openProjectShortcut } from '@/lib/shortcuts';
     import Sidebar from '@/components/Sidebar.svelte';
-    import Terminal from '@/components/Terminal.svelte';
-    import { SquareTerminal } from '@lucide/svelte';
-    import type { Environment } from '@/types/workspace';
+    import { matchesShortcut, shortcutFor, shortcutLabel } from '@/lib/shortcuts';
+    import { closeWindow, openWindow } from '@/lib/windows';
+    import { Plus } from '@lucide/svelte';
+    import type { Environment, Window } from '@/types/workspace';
 
     interface Props {
         name: string;
         environments: Environment[];
         openProjectId: number | null;
+        /** The open Project's Windows on its active workspace, in tiling order. */
+        windows: Window[];
+        focusedWindowId: number | null;
     }
 
-    let { name, environments, openProjectId }: Props = $props();
+    let { name, environments, openProjectId, windows, focusedWindowId }: Props = $props();
 
     let openProject = $derived(
         environments.flatMap((environment) => environment.projects).find((project) => project.id === openProjectId),
@@ -28,11 +32,20 @@
 
     // Capture phase, so the shortcut reaches us before a focused Terminal types it...
     function onWindowKeydown(event: KeyboardEvent) {
-        if (matchesShortcut(event, openProjectShortcut)) {
-            event.preventDefault();
-            event.stopPropagation();
+        // ...but not from a dialog, where the Canvas's Windows are out of reach.
+        const isOnCanvas = !(event.target instanceof Element && event.target.closest('dialog'));
+
+        if (matchesShortcut(event, shortcutFor('openProject'))) {
             isOpenProjectDialogOpen = true;
+        } else if (isOnCanvas && openProject && matchesShortcut(event, shortcutFor('newWindow'))) {
+            openWindow(openProject.id);
+        } else if (isOnCanvas && focusedWindowId !== null && matchesShortcut(event, shortcutFor('closeWindow'))) {
+            closeWindow(focusedWindowId);
+        } else {
+            return;
         }
+        event.preventDefault();
+        event.stopPropagation();
     }
 </script>
 
@@ -46,42 +59,36 @@
     <Sidebar {environments} {openProjectId} onOpenProject={() => (isOpenProjectDialogOpen = true)} />
     <div class="flex min-w-0 grow flex-col">
         <header
-            class="flex h-8.5 shrink-0 items-center gap-2.5 border-b border-border bg-card px-3 text-xs text-muted-foreground"
+            class="flex h-8.5 shrink-0 items-center gap-2.5 border-b border-border bg-card pr-1.5 pl-3 text-xs text-muted-foreground"
         >
             {#if openProject}
                 <span class="font-medium text-foreground">{openProject.name}</span>
-                <span class="truncate font-mono text-[11px]">{openProject.path}</span>
+                <span class="min-w-0 truncate font-mono text-[11px]">{openProject.path}</span>
+                <button
+                    type="button"
+                    class="ml-auto grid size-5.5 shrink-0 place-items-center rounded text-muted-foreground transition-colors duration-100 hover:bg-accent hover:text-foreground"
+                    title="New window ({shortcutLabel(shortcutFor('newWindow'))})"
+                    aria-label="New window"
+                    onclick={() => openProject && openWindow(openProject.id)}
+                >
+                    <Plus size={14} />
+                </button>
             {:else}
                 {name}
             {/if}
         </header>
-        <main class="min-h-0 grow bg-canvas p-3">
-            {#if openProject}
-                <!-- One Window for now; the Canvas tiles more of them next. -->
-                <section
-                    class="flex h-full flex-col overflow-hidden rounded-md border border-primary bg-background shadow-[0_0_0_1px_var(--primary)]"
-                >
-                    <header
-                        class="flex h-7 shrink-0 items-center gap-1.75 border-b border-border bg-card pr-1 pl-2.5 text-xs"
-                    >
-                        <SquareTerminal size={14} class="text-muted-foreground" />
-                        <span class="truncate">shell</span>
-                    </header>
-                    <div class="min-h-0 grow">
-                        <!-- A new Terminal per Project: switching detaches one and attaches the other. -->
-                        {#key openProject.id}
-                            <Terminal project={openProject.id} />
-                        {/key}
-                    </div>
-                </section>
-            {:else}
-                <div class="grid h-full place-items-center text-muted-foreground">
-                    <p class="flex items-center gap-1.5">
-                        Pick a project in the sidebar, or open one with <Shortcut keys={openProjectShortcut} />
-                    </p>
-                </div>
-            {/if}
-        </main>
+        {#if openProject}
+            <!-- A new Canvas per Project: switching detaches its Terminals and attaches the other's. -->
+            {#key openProject.id}
+                <Canvas {windows} {focusedWindowId} />
+            {/key}
+        {:else}
+            <main class="grid min-h-0 grow place-items-center bg-canvas text-muted-foreground">
+                <p class="flex items-center gap-1.5">
+                    Pick a project in the sidebar, or open one with <Shortcut keys={shortcutFor('openProject')} />
+                </p>
+            </main>
+        {/if}
     </div>
 </div>
 

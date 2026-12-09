@@ -3,14 +3,35 @@
  * and shown the way the user's OS shows them: ⌘O on a Mac, Ctrl+O on Windows and Linux.
  */
 
-/** Open project, as in VS Code. */
-export const openProjectShortcut = 'Mod+O';
-
 type Platform = Navigator & { userAgentData?: { platform: string } };
 
 export const isMac = /mac|iphone|ipad/i.test(
     (navigator as Platform).userAgentData?.platform ?? navigator.platform ?? '',
 );
+
+/** One action's shortcut on macOS and on Windows and Linux. */
+export interface KeyBinding {
+    mac: string;
+    other: string;
+}
+
+/**
+ * Every action's shortcut, in one place. ⌘ chords on a Mac, as VS Code has them; elsewhere the old
+ * app's Alt chords, since Ctrl chords belong to the shell in a focused Terminal.
+ */
+export const keyTable = {
+    openProject: { mac: 'Mod+O', other: 'Mod+O' },
+    newWindow: { mac: 'Mod+T', other: 'Alt+Enter' },
+    closeWindow: { mac: 'Mod+W', other: 'Alt+W' },
+} satisfies Record<string, KeyBinding>;
+
+export type KeyAction = keyof typeof keyTable;
+
+/** The action's shortcut on this platform, as written in code: `Mod+T`, or `Alt+Enter`. */
+export function shortcutFor(action: KeyAction, mac = isMac): string {
+    const binding: KeyBinding = keyTable[action];
+    return mac ? binding.mac : binding.other;
+}
 
 // macOS orders modifiers ⌃ ⌥ ⇧ ⌘ and writes them without separators.
 const macOrder = ['Ctrl', 'Alt', 'Shift', 'Mod'];

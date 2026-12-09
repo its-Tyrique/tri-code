@@ -19,6 +19,9 @@ pub struct Project {
     /// Its avatar's colour, and the app's primary colour while it is open (DESIGN.md).
     #[default]
     pub color: String,
+    /// The workspace the Canvas shows, 0 to 3.
+    #[default]
+    pub workspace: i64,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     #[belongs_to]
@@ -31,11 +34,6 @@ pub const COLORS: [&str; 8] = [
 ];
 
 impl Project {
-    /// The Terminal Key of the Project's Terminal: the same Project always reaches the same shell.
-    pub fn terminal_key(&self) -> String {
-        format!("project-{}", self.id)
-    }
-
     /// The open Project first: the one opened last.
     pub fn opened_last(query: Builder<Project>) -> Builder<Project> {
         query

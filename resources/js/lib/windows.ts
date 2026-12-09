@@ -1,0 +1,18 @@
+import { router } from '@inertiajs/svelte';
+
+// The server owns the Canvas: each change is a visit, and the page keeps its Terminals across it.
+const visit = { preserveScroll: true, preserveState: true };
+
+/** Opens a shell Window on the Project's active workspace, focused. */
+export function openWindow(projectId: number) {
+    router.post(`/projects/${projectId}/windows`, {}, visit);
+}
+
+export function focusWindow(windowId: number) {
+    router.patch(`/windows/${windowId}`, { focused: true }, visit);
+}
+
+/** Closes the Window, ending its Terminal. */
+export function closeWindow(windowId: number) {
+    router.delete(`/windows/${windowId}`, visit);
+}

@@ -2,7 +2,7 @@
     import { router } from '@inertiajs/svelte';
     import AddEnvironmentDialog from '@/components/AddEnvironmentDialog.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
-    import { openProjectShortcut } from '@/lib/shortcuts';
+    import { shortcutFor } from '@/lib/shortcuts';
     import RemoveDialog from '@/components/RemoveDialog.svelte';
     import { ChevronDown, FolderOpen, Pencil, Server, Settings, Trash2 } from '@lucide/svelte';
     import { inputClass } from '@/lib/ui';
@@ -239,7 +239,7 @@
             onclick={onOpenProject}
         >
             <FolderOpen size={14} />Open project
-            <span class="ml-auto"><Shortcut keys={openProjectShortcut} /></span>
+            <span class="ml-auto"><Shortcut keys={shortcutFor('openProject')} /></span>
         </button>
         <button
             class="flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use app::models::{Environment, Project};
+use app::models::{Environment, Project, Window};
 use app::services::terminals::{Attachment, Event, Terminals, login_shell};
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -31,6 +31,14 @@ async fn project_on(environment: &Environment, name: &str) -> laravel::Result<Pr
         environment: environment,
         name,
         path: format!("/code/{name}"),
+    })
+    .await
+}
+
+async fn window_on(project: &Project, position: i64) -> laravel::Result<Window> {
+    create!(Window {
+        project: project,
+        position
     })
     .await
 }
@@ -153,16 +161,22 @@ async fn a_name_must_be_given_and_fit(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
-async fn removing_a_project_deletes_it_and_ends_its_terminal(app: Application) -> laravel::Result<()> {
+async fn removing_a_project_deletes_it_and_ends_every_windows_terminal(app: Application) -> laravel::Result<()> {
     let terminals = with_terminal_host(&app);
     let local = local().await?;
     let project = project_on(&local, "doomed").await?;
     let kept = project_on(&local, "kept").await?;
-    let mut terminal = terminals
-        .attach(&project.terminal_key(), login_shell(None), 80, 24)
+    let first = window_on(&project, 0).await?;
+    let second = window_on(&project, 1).await?;
+    let kept_window = window_on(&kept, 0).await?;
+    let mut first_terminal = terminals
+        .attach(&first.terminal_key(), login_shell(None), 80, 24)
+        .await?;
+    let mut second_terminal = terminals
+        .attach(&second.terminal_key(), login_shell(None), 80, 24)
         .await?;
     let mut kept_terminal = terminals
-        .attach(&kept.terminal_key(), login_shell(None), 80, 24)
+        .attach(&kept_window.terminal_key(), login_shell(None), 80, 24)
         .await?;
 
     app.delete(format!("/projects/{}", project.id))
@@ -173,10 +187,19 @@ async fn removing_a_project_deletes_it_and_ends_its_terminal(app: Application) -
     app.assert_database_missing("projects", json!({ "id": project.id }))
         .await;
     app.assert_database_has("projects", json!({ "id": kept.id })).await;
-    assert!(exited(&mut terminal).await, "the removed Project's Terminal still runs");
+    app.assert_database_missing("windows", json!({ "project_id": project.id }))
+        .await;
     assert!(
-        terminals.kill(&kept.terminal_key()).await?,
-        "another Project's Terminal was ended"
+        exited(&mut first_terminal).await,
+        "the removed Project's Window's Terminal still runs"
+    );
+    assert!(
+        exited(&mut second_terminal).await,
+        "the removed Project's Window's Terminal still runs"
+    );
+    assert!(
+        terminals.kill(&kept_window.terminal_key()).await?,
+        "another Project's Window's Terminal was ended"
     );
     assert!(exited(&mut kept_terminal).await);
 
@@ -240,15 +263,25 @@ async fn removing_another_project_keeps_the_open_one_open(app: Application) -> l
 }
 
 #[laravel::test]
-async fn removing_an_ssh_environment_removes_its_projects_and_ends_their_terminals(
+async fn removing_an_ssh_environment_removes_its_projects_and_ends_their_windows_terminals(
     app: Application,
 ) -> laravel::Result<()> {
     let terminals = with_terminal_host(&app);
     let home_lab = home_lab().await?;
     let remote = project_on(&home_lab, "remote").await?;
+    let other_remote = project_on(&home_lab, "other-remote").await?;
     let kept = project_on(&local().await?, "kept").await?;
+    let remote_window = window_on(&remote, 0).await?;
+    let other_remote_window = window_on(&other_remote, 0).await?;
+    let kept_window = window_on(&kept, 0).await?;
     let mut terminal = terminals
-        .attach(&remote.terminal_key(), login_shell(None), 80, 24)
+        .attach(&remote_window.terminal_key(), login_shell(None), 80, 24)
+        .await?;
+    let mut other_terminal = terminals
+        .attach(&other_remote_window.terminal_key(), login_shell(None), 80, 24)
+        .await?;
+    let mut kept_terminal = terminals
+        .attach(&kept_window.terminal_key(), login_shell(None), 80, 24)
         .await?;
     open(&app, &remote).await;
 
@@ -262,7 +295,19 @@ async fn removing_an_ssh_environment_removes_its_projects_and_ends_their_termina
     app.assert_database_missing("projects", json!({ "id": remote.id }))
         .await;
     app.assert_database_has("projects", json!({ "id": kept.id })).await;
-    assert!(exited(&mut terminal).await, "the removed Project's Terminal still runs");
+    assert!(
+        exited(&mut terminal).await,
+        "the removed Project's Window's Terminal still runs"
+    );
+    assert!(
+        exited(&mut other_terminal).await,
+        "the removed Project's Window's Terminal still runs"
+    );
+    assert!(
+        terminals.kill(&kept_window.terminal_key()).await?,
+        "a Local Project's Window's Terminal was ended"
+    );
+    assert!(exited(&mut kept_terminal).await);
     app.get("/")
         .await
         .assert_inertia()

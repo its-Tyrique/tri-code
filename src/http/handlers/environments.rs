@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::validation::Sometimes;
 
-use crate::models::{Environment, Project};
+use crate::models::{Environment, Project, Window};
 use crate::services::commands;
 use crate::services::terminals::Terminals;
 
@@ -55,7 +55,7 @@ pub async fn update(mut environment: Environment, Valid(input): Valid<UpdateEnvi
     Ok(Redirect::back())
 }
 
-/// Removes an ssh Environment with its Projects, ending their Terminals; their folders stay. Local
+/// Removes an ssh Environment with its Projects, ending their Windows' Terminals; their folders stay. Local
 /// is where Projects can always be added, so it can't be removed.
 pub async fn destroy(environment: Environment, terminals: Inject<Terminals>) -> laravel::Result<Redirect> {
     laravel::abort_if(environment.destination.is_none(), 403)?;
@@ -64,8 +64,12 @@ pub async fn destroy(environment: Environment, terminals: Inject<Terminals>) -> 
         .filter(Project::environment_id.eq(environment.id))
         .get()
         .await?;
-    for project in &projects {
-        terminals.kill(&project.terminal_key()).await?;
+    let windows = Window::query()
+        .filter(Window::project_id.is_in(projects.iter().map(|project| project.id)))
+        .get()
+        .await?;
+    for window in &windows {
+        terminals.kill(&window.terminal_key()).await?;
     }
 
     let open_project = Project::query().scope(Project::opened_last).first().await?;

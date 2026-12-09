@@ -1,0 +1,62 @@
+<script lang="ts">
+    import Shortcut from '@/components/Shortcut.svelte';
+    import WindowFrame from '@/components/WindowFrame.svelte';
+    import { shortcutFor } from '@/lib/shortcuts';
+    import { tile } from '@/lib/tile';
+    import type { Window } from '@/types/workspace';
+
+    interface Props {
+        /** The open Project's Windows on its active workspace, in tiling order. */
+        windows: Window[];
+        focusedWindowId: number | null;
+    }
+
+    let { windows, focusedWindowId }: Props = $props();
+
+    // DESIGN.md › Size and space: Windows 12px apart and in from the edges; the main one 0.55 wide.
+    const gap = 12;
+    const ratio = 0.55;
+
+    let width = $state(0);
+    let height = $state(0);
+    let isResizing = $state(true);
+    let rects = $derived(tile(windows.length, ratio, width, height, gap));
+
+    function measure(canvas: HTMLElement) {
+        let settle: ReturnType<typeof setTimeout> | undefined;
+        const observer = new ResizeObserver(([entry]) => {
+            width = entry.contentRect.width;
+            height = entry.contentRect.height;
+            // Windows snap to a new Canvas size, and animate again once it settles.
+            isResizing = true;
+            clearTimeout(settle);
+            settle = setTimeout(() => (isResizing = false), 150);
+        });
+        observer.observe(canvas);
+
+        return () => {
+            clearTimeout(settle);
+            observer.disconnect();
+        };
+    }
+</script>
+
+<main class="relative min-h-0 grow overflow-hidden bg-canvas" {@attach measure}>
+    <!-- Keyed by id, so focusing or closing a Window never reattaches another's Terminal. -->
+    {#each windows as window, index (window.id)}
+        {#if rects[index]}
+            <WindowFrame
+                {window}
+                rect={rects[index]}
+                isFocused={window.id === focusedWindowId}
+                isTiling={!isResizing}
+            />
+        {/if}
+    {:else}
+        <div class="grid h-full place-items-center text-muted-foreground">
+            <p class="flex items-center gap-1.5">
+                No windows yet. Open one with <Shortcut keys={shortcutFor('newWindow')} />
+            </p>
+        </div>
+    {/each}
+</main>

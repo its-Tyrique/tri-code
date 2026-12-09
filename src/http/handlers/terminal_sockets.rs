@@ -6,7 +6,8 @@ use axum::response::{IntoResponse, Response};
 use laravel::prelude::*;
 use serde::Deserialize;
 
-use crate::models::{Environment, Project};
+use crate::models::{Environment, Project, Window};
+use crate::services::terminal_host::Shell;
 use crate::services::terminals::{self, Attachment, Event, Terminals};
 
 #[laravel::query]
@@ -23,9 +24,9 @@ struct Resize {
     rows: u16,
 }
 
-/// Attaches to a Project's Terminal, started in the Project's folder on its Environment.
+/// Attaches to a Window's Terminal, started in its Project's folder on the Project's Environment.
 pub async fn show(
-    project: Project,
+    window: Window,
     headers: HeaderMap,
     Query(attach): Query<Attach>,
     terminals: Inject<Terminals>,
@@ -38,15 +39,15 @@ pub async fn show(
 
     match upgrade {
         Ok(upgrade) => upgrade.on_upgrade(async move |mut socket| {
-            let shell = match Environment::find_or_fail(project.environment_id).await {
-                Ok(environment) => terminals::project_shell(&project, &environment),
+            let shell = match window_shell(&window).await {
+                Ok(shell) => shell,
                 Err(error) => {
                     let _ = socket.send(Message::Text(format!("\r\n{error}\r\n").into())).await;
                     return;
                 }
             };
             match terminals
-                .attach(&project.terminal_key(), shell, attach.cols, attach.rows)
+                .attach(&window.terminal_key(), shell, attach.cols, attach.rows)
                 .await
             {
                 Ok(attachment) => relay(socket, attachment).await,
@@ -57,6 +58,14 @@ pub async fn show(
         }),
         Err(rejection) => rejection.into_response(),
     }
+}
+
+/// The Project's shell; every Window runs the login shell until Commands come.
+async fn window_shell(window: &Window) -> laravel::Result<Shell> {
+    let project = Project::find_or_fail(window.project_id).await?;
+    let environment = Environment::find_or_fail(project.environment_id).await?;
+
+    Ok(terminals::project_shell(&project, &environment))
 }
 
 /// Closing the socket only detaches: the terminal goes on in the host until it exits.
