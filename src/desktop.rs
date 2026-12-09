@@ -28,7 +28,19 @@ pub async fn serve() -> laravel::Result<Server> {
     let address = listener.local_addr()?;
     let token = random_token()?;
 
-    let app = crate::create();
+    let app = crate::configure()
+        .booted(async |app| {
+            // Only the desktop app reaps: tests and commands must never reach the user's Terminal Host.
+            let terminals = app.resolve::<crate::services::terminals::Terminals>().await?;
+            match crate::services::terminals::reap_orphans(&terminals).await {
+                Ok(ended) if !ended.is_empty() => tracing::info!(?ended, "ended Terminals with no Window"),
+                Ok(_) => {}
+                Err(error) => tracing::warn!(%error, "could not end Terminals with no Window"),
+            }
+
+            Ok(())
+        })
+        .create();
     app.boot().await?;
 
     let guard = Arc::new(Guard {

@@ -171,6 +171,20 @@ impl Terminals {
     }
 }
 
+/// Ends every Terminal whose Window no longer exists, such as those of Windows closed while the
+/// app was away and the per-Project Terminals from before Windows. The desktop app runs it once at
+/// startup.
+pub async fn reap_orphans(terminals: &Terminals) -> laravel::Result<Vec<String>> {
+    let keep = crate::models::Window::query()
+        .get()
+        .await?
+        .iter()
+        .map(crate::models::Window::terminal_key)
+        .collect();
+
+    Ok(terminals.reap(keep).await?)
+}
+
 impl Attachment {
     pub async fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
         self.writer.write_all(&terminal_host::frame(KIND_BYTES, bytes)).await

@@ -44,7 +44,7 @@ Project colours: #7aa2f7, #f7768e, #9ece6a, #bb9af7, #7dcfff, #ff9e64, #f5a3d0, 
 
 - Sidebar 220px (a 48px rail collapsed); top bar 34px; status line 26px.
 - Sidebar: padding 4px 6px 8px. Project row: padding 4px, gap 8, radius 6, a 28px tile (radius 7, 16px icon). Environment header 20px.
-- Windows: 12px apart; radius 6, 1px `line`; focused, `accent` border plus a 1px `accent` ring. Title bar 28px, padding 0 4px 0 10px, its buttons 22px radius 4.
+- Windows: 12px apart; radius 6, 1px `border`; focused, `primary` border plus a 1px `primary` ring. Title bar 28px, padding 0 4px 0 10px, its buttons 22px radius 4.
 - Radii: 4 small buttons and inputs, 5–6 rows, 6 windows, 8 menus and popovers, 10 dialogs.
 - Icons: lucide, 14px, stroke 2, `currentColor`; 16px in project tiles.
 
@@ -55,7 +55,7 @@ xterm.js with exactly these options; anything else changes how output looks.
 - Font: `"Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace`, 13px, line height 1, letter spacing 0. No fonts are bundled.
 - Cursor: block, not blinking. Scrollback 5000.
 - Theme (dark): background #0e0f12, foreground and cursor #d6d8de, selection #3a3f4b; black #15171c, red #f7768e, green #9ece6a, yellow #e0af68, blue #7aa2f7, magenta #bb9af7, cyan #7dcfff, white #d6d8de, brightBlack #7d828f, brightWhite #d6d8de. The other bright colours are left to xterm's defaults, as the old app left them.
-- Padding: 6px top, 8px left, none right or bottom, on `bg`.
+- Padding: 6px top, 8px left, none right or bottom, on `background`.
 - WebGL while visible, the DOM renderer otherwise; links open with Cmd/Ctrl-click.
 
 ## Parts
@@ -63,16 +63,16 @@ xterm.js with exactly these options; anything else changes how output looks.
 Built ones come first: `ui/Modal.svelte` for every dialog, `ui/Button.svelte` (ghost, bordered, primary, danger), `inputClass` from `lib/ui.ts` for every field and select, `Shortcut.svelte` for keycaps, and lucide icons from `@lucide/svelte`.
 
 
-- **Buttons**: no background or border at rest. Ghost: `muted`, hover `hover` + `text`. Bordered: 1px `line`, radius 4, padding 4px 12px, 12px. Primary: `accent` with `bg` text. Danger: `bad` with white. Disabled at .5 opacity. Pressed scales to .97.
-- **Inputs**: `bg`, 1px `line`, radius 4, height 26px, padding 0 8px. Focus turns the border `accent`, no outline.
-- **Focus** elsewhere: 1px `accent` outline, offset 1px (-1px on rows).
-- **Dialogs**: a native `<dialog>` that is itself the `scrim`; the box `panel`, 1px `line`, radius 10, shadow `0 30px 80px -20px shadow`. Header padding 10px 14px, 600, a bottom line, a 24px close button. Body 12px 14px. Footer right-aligned, gap 8, padding 10px 14px, a top line. Escape and a click outside close it.
-- **Menus**: `panel`, 1px `line`, radius 8, padding 4, min width 192, shadow `0 18px 50px -12px shadow`. Items 12.5px, padding 5px 8px, radius 5, `muted`, hover `hover` + `text`; shortcuts right-aligned as keycaps.
+- **Buttons**: no background or border at rest. Ghost: `muted-foreground`, hover `accent` + `foreground`. Bordered: 1px `border`, radius 4, padding 4px 12px, 12px. Primary: `primary` with `primary-foreground` text. Danger: `destructive` with white. Disabled at .5 opacity. Pressed scales to .97.
+- **Inputs**: `background`, 1px `input`, radius 4, height 26px, padding 0 8px. Focus turns the border `primary`, no outline.
+- **Focus** elsewhere: 1px `ring` outline, offset 1px (-1px on rows).
+- **Dialogs**: a native `<dialog>` that is itself the `scrim`; the box `popover`, 1px `border`, radius 10, shadow `0 30px 80px -20px shadow`. Header padding 10px 14px, 600, a bottom line, a 24px close button. Body 12px 14px. Footer right-aligned, gap 8, padding 10px 14px, a top line. Escape and a click outside close it.
+- **Menus**: `popover`, 1px `border`, radius 8, padding 4, min width 192, shadow `0 18px 50px -12px shadow`. Items 12.5px, padding 5px 8px, radius 5, `muted-foreground`, hover `accent` + `foreground`; shortcuts right-aligned as keycaps.
 - **Shortcuts** are written once in code (`Mod+O`, `Alt+Enter`; Mod is ⌘ on a Mac, Ctrl elsewhere) and shown as the user's OS shows them: `⌘O` on a Mac, `Ctrl+O` on Windows and Linux. Pick them as VS Code does: Mod for the app's own commands, so they read as any Mac app's. Keycaps through `Shortcut.svelte`, running text through `shortcutLabel`; a shortcut typed out as text is a review finding.
 - **Keycaps**: 17px high, radius 3, bold 10px mono, a 3px bottom edge, `secondary`.
-- **Status dots**: 7px. Problems are written out under what they concern, in `warn`, with the fix beside them (Retry).
+- **Status dots**: 7px. Problems are written out under what they concern, in `warning`, with the fix beside them (Retry).
 - **Tooltips**: the native `title`.
-- **Scrollbars**: thumb `accent` 72% over `bg`; the sidebar hides its scrollbar.
+- **Scrollbars**: thumb `primary` 72% over `background`; the sidebar hides its scrollbar.
 
 ## Motion
 

@@ -71,13 +71,19 @@
 
         const input = xterm.onData((data) => isOpen() && socket.send(encoder.encode(data)));
         const resize = xterm.onResize(sendSize);
-        const observer = new ResizeObserver(() => fit.fit());
+        // A Window's frame animates over 220ms; refitting once it settles sends the shell one resize, not a dozen.
+        let refit: ReturnType<typeof setTimeout> | undefined;
+        const observer = new ResizeObserver(() => {
+            clearTimeout(refit);
+            refit = setTimeout(() => fit.fit(), 60);
+        });
         observer.observe(host);
         terminal = xterm;
 
         return () => {
             terminal = undefined;
             observer.disconnect();
+            clearTimeout(refit);
             input.dispose();
             resize.dispose();
             socket.close();

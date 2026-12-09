@@ -313,3 +313,25 @@ async fn a_new_window_is_appended_after_a_closed_ones_place(app: Application) ->
 
     Ok(())
 }
+
+#[laravel::test]
+async fn at_startup_terminals_with_no_window_are_ended(app: Application) -> laravel::Result<()> {
+    let terminals = with_terminal_host(&app);
+    let project = project("reaped").await?;
+    let window = open_window(&app, &project).await;
+
+    let mut kept = terminals
+        .attach(&window.terminal_key(), login_shell(None), 80, 24)
+        .await?;
+    let mut old = terminals.attach("project-1", login_shell(None), 80, 24).await?;
+    let mut closed = terminals.attach("window-999999", login_shell(None), 80, 24).await?;
+
+    let ended = app::services::terminals::reap_orphans(&terminals).await?;
+
+    assert_eq!(ended, ["project-1", "window-999999"]);
+    assert!(exited(&mut old).await);
+    assert!(exited(&mut closed).await);
+    kept.kill().await?;
+
+    Ok(())
+}
