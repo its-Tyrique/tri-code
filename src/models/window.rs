@@ -1,4 +1,4 @@
-use laravel::model::{BelongsTo, model};
+use laravel::model::{BelongsTo, model, update};
 use laravel::time::Timestamp;
 
 use super::Project;
@@ -49,5 +49,29 @@ impl Window {
             .filter(|window| window.focused_at.is_some())
             .max_by_key(|window| (window.focused_at, window.id))
             .or_else(|| windows.first())
+    }
+
+    /// Hands on focus once a Window has left its workspace, closed or sent elsewhere. `windows` are
+    /// that workspace's Windows as they were before it left: when it was the focused one, focus falls
+    /// to the nearest Window before it, else the first.
+    pub async fn refocus_after_leaving(windows: &[Window], leaving_id: u64) -> laravel::Result<()> {
+        let was_focused = Window::focused(windows).is_some_and(|focused| focused.id == leaving_id);
+        let index = windows.iter().position(|window| window.id == leaving_id);
+        let (true, Some(index)) = (was_focused, index) else {
+            return Ok(());
+        };
+
+        let fallback = if index > 0 {
+            windows.get(index - 1)
+        } else {
+            windows.get(1)
+        };
+        if let Some(mut fallback) = fallback.cloned() {
+            update!(fallback {
+                focused_at: laravel::now()
+            })
+            .await?;
+        }
+        Ok(())
     }
 }

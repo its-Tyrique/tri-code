@@ -28,6 +28,9 @@ pub struct Project {
     pub environment: BelongsTo<Environment>,
 }
 
+/// How many workspaces each Project has, numbered from 0.
+pub const WORKSPACES: i64 = 4;
+
 /// The old app's project colours, given out in turn.
 pub const COLORS: [&str; 8] = [
     "#7aa2f7", "#f7768e", "#9ece6a", "#bb9af7", "#7dcfff", "#ff9e64", "#f5a3d0", "#73daca",

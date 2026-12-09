@@ -3,9 +3,10 @@
     import OpenProjectDialog from '@/components/OpenProjectDialog.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
     import Sidebar from '@/components/Sidebar.svelte';
+    import WorkspaceButtons from '@/components/WorkspaceButtons.svelte';
     import type { Direction } from '@/lib/neighbour';
-    import { matchesShortcut, shortcutFor, shortcutLabel, type KeyAction } from '@/lib/shortcuts';
-    import { closeWindow, focusWindow, openWindow } from '@/lib/windows';
+    import { matchesShortcut, shortcutFor, shortcutLabel, workspaceOf, type KeyAction } from '@/lib/shortcuts';
+    import { closeWindow, focusWindow, goToWorkspace, openWindow, sendWindow } from '@/lib/windows';
     import { Plus } from '@lucide/svelte';
     import type { Environment, Window } from '@/types/workspace';
 
@@ -16,9 +17,11 @@
         /** The open Project's Windows on its active workspace, in tiling order. */
         windows: Window[];
         focusedWindowId: number | null;
+        /** How many Windows each of the open Project's workspaces has, 0 to 3. */
+        workspaceCounts: number[];
     }
 
-    let { name, environments, openProjectId, windows, focusedWindowId }: Props = $props();
+    let { name, environments, openProjectId, windows, focusedWindowId, workspaceCounts }: Props = $props();
 
     let openProject = $derived(
         environments.flatMap((environment) => environment.projects).find((project) => project.id === openProjectId),
@@ -44,6 +47,8 @@
         // ...but not from a dialog, where the Canvas's Windows are out of reach.
         const isOnCanvas = !(event.target instanceof Element && event.target.closest('dialog'));
         const focusKey = focusKeys.find(([action]) => matchesShortcut(event, shortcutFor(action)));
+        const goToWorkspaceKey = workspaceOf(event, 'goToWorkspace');
+        const sendToWorkspaceKey = workspaceOf(event, 'sendToWorkspace');
 
         if (matchesShortcut(event, shortcutFor('openProject'))) {
             isOpenProjectDialogOpen = true;
@@ -54,6 +59,10 @@
         } else if (isOnCanvas && canvas && focusKey) {
             const windowId = canvas.neighbourOf(focusKey[1]);
             if (windowId !== null) focusWindow(windowId);
+        } else if (isOnCanvas && openProject && goToWorkspaceKey !== undefined) {
+            if (goToWorkspaceKey !== openProject.workspace) goToWorkspace(openProject.id, goToWorkspaceKey);
+        } else if (isOnCanvas && openProject && focusedWindowId !== null && sendToWorkspaceKey !== undefined) {
+            if (sendToWorkspaceKey !== openProject.workspace) sendWindow(focusedWindowId, sendToWorkspaceKey);
         } else {
             return;
         }
@@ -75,6 +84,7 @@
             class="flex h-8.5 shrink-0 items-center gap-2.5 border-b border-border bg-card pr-1.5 pl-3 text-xs text-muted-foreground"
         >
             {#if openProject}
+                <WorkspaceButtons project={openProject} {workspaceCounts} />
                 <span class="font-medium text-foreground">{openProject.name}</span>
                 <span class="min-w-0 truncate font-mono text-[11px]">{openProject.path}</span>
                 <button
@@ -93,7 +103,7 @@
         {#if openProject}
             <!-- A new Canvas per Project: switching detaches its Terminals and attaches the other's. -->
             {#key openProject.id}
-                <Canvas bind:this={canvas} {windows} {focusedWindowId} />
+                <Canvas bind:this={canvas} {windows} {focusedWindowId} workspace={openProject.workspace} />
             {/key}
         {:else}
             <main class="grid min-h-0 grow place-items-center bg-canvas text-muted-foreground">
