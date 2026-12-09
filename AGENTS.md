@@ -40,6 +40,7 @@ The package manager is bun (`bun install`, `bun.lock`); a `package-lock.json` do
   - `bun run check` (`vp` for `.ts`, then ESLint and Prettier for `.svelte`, which `vp` skips; fix with `bun run check:fix`, and keep `.prettierrc.json` in step with `fmt` in `vite.config.ts`)
   - `bun run types:check` (`tsc`, then `svelte-check`)
   - `bun run build`
+  - `bun run test` (`bun test` on the pure TS modules, such as the tiler)
 
 ## Looking things up
 

@@ -14,7 +14,8 @@
         "ssr": "node bootstrap/ssr/app.js",
         "types:check": "tsc --noEmit && svelte-check --fail-on-warnings",
         "check": "vp check && eslint --max-warnings 0 \"resources/js/**/*.svelte\" && prettier --check \"resources/js/**/*.svelte\"",
-        "check:fix": "vp check --fix && eslint --fix \"resources/js/**/*.svelte\" && prettier --write \"resources/js/**/*.svelte\""
+        "check:fix": "vp check --fix && eslint --fix \"resources/js/**/*.svelte\" && prettier --write \"resources/js/**/*.svelte\"",
+        "test": "bun test resources/js"
     },
     "dependencies": {
         "@inertiajs/svelte": "^3.11.0",
@@ -32,6 +33,7 @@
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
+        "@types/bun": "^1.4.5",
         "@types/node": "^22.13.5",
         "concurrently": "^10.0.6",
         "eslint": "^10.16.0",
