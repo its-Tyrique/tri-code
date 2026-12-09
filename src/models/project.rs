@@ -1,3 +1,4 @@
+use laravel::db::Builder;
 use laravel::model::{BelongsTo, model};
 use laravel::time::Timestamp;
 
@@ -25,5 +26,12 @@ impl Project {
     /// The Terminal Key of the Project's Terminal: the same Project always reaches the same shell.
     pub fn terminal_key(&self) -> String {
         format!("project-{}", self.id)
+    }
+
+    /// The open Project first: the one opened last.
+    pub fn opened_last(query: Builder<Project>) -> Builder<Project> {
+        query
+            .filter(!Project::opened_at.is_null())
+            .order_by(Project::opened_at.desc())
     }
 }
