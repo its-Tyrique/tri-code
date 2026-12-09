@@ -1,7 +1,8 @@
 use std::time::Duration;
 
+use app::config::commands::Command;
 use app::models::{Environment, Project, Window};
-use app::services::terminals::{Attachment, Event, Terminals, login_shell};
+use app::services::terminals::{Attachment, Event, Terminals, login_shell, project_shell};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
@@ -27,6 +28,21 @@ async fn project(name: &str) -> laravel::Result<Project> {
 async fn open_window(app: &Application, project: &Project) -> Window {
     app.post(format!("/projects/{}/windows", project.id))
         .from("/")
+        .await
+        .assert_redirect_back_without_errors();
+
+    Window::query()
+        .order_by(Window::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .expect("a Window was opened")
+}
+
+async fn open_window_running(app: &Application, project: &Project, command: &str) -> Window {
+    app.post(format!("/projects/{}/windows", project.id))
+        .from("/")
+        .json(json!({ "command": command }))
         .await
         .assert_redirect_back_without_errors();
 
@@ -334,4 +350,111 @@ async fn at_startup_terminals_with_no_window_are_ended(app: Application) -> lara
     kept.kill().await?;
 
     Ok(())
+}
+
+#[laravel::test]
+async fn a_window_stores_the_command_it_was_opened_with(app: Application) -> laravel::Result<()> {
+    let project = project("agents").await?;
+
+    let claude = open_window_running(&app, &project, "claude").await;
+    let pi = open_window_running(&app, &project, "pi").await;
+    let shell = open_window_running(&app, &project, "shell").await;
+
+    assert_eq!([claude.command, pi.command, shell.command], ["claude", "pi", "shell"]);
+    app.get("/")
+        .await
+        .assert_inertia()
+        .has_count("windows", 3)
+        .equals("windows.0.command", "claude")
+        .equals("focusedWindowId", shell.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_command_that_is_not_in_config_is_refused(app: Application) -> laravel::Result<()> {
+    let project = project("agents").await?;
+
+    app.post(format!("/projects/{}/windows", project.id))
+        .from("/")
+        .json(json!({ "command": "rm -rf /" }))
+        .await
+        .assert_invalid(&["command"]);
+    app.assert_database_count("windows", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_page_offers_the_commands_with_their_icons(app: Application) {
+    app.get("/")
+        .await
+        .assert_inertia()
+        .has_count("commands", 3)
+        .equals(
+            "commands.0",
+            json!({ "id": "shell", "name": "shell", "icon": "SquareTerminal" }),
+        )
+        .equals(
+            "commands.1",
+            json!({ "id": "claude", "name": "claude", "icon": "Asterisk" }),
+        )
+        .equals("commands.2", json!({ "id": "pi", "name": "pi", "icon": "Pi" }));
+}
+
+#[laravel::test]
+async fn a_windows_command_prints_its_output_and_leaves_a_shell(app: Application) -> laravel::Result<()> {
+    let terminals = with_terminal_host(&app);
+    let local = Environment::first_where(Environment::destination.is_null())
+        .await?
+        .expect("Local is created by the migration");
+    // Canonical, as `pwd` answers: the temp folder is behind a symlink on macOS.
+    let folder = std::fs::canonicalize(std::env::temp_dir())?
+        .to_string_lossy()
+        .into_owned();
+    let project = create!(Project {
+        environment: &local,
+        name: "greeting",
+        path: folder.clone(),
+        opened_at: laravel::now(),
+    })
+    .await?;
+    let greet = Command {
+        id: "greet",
+        name: "greet",
+        command: "echo greeting-$((40+2))",
+        icon: "SquareTerminal",
+    };
+
+    let mut terminal = terminals
+        .attach("greet", project_shell(&project, &local, &greet), 80, 24)
+        .await?;
+    let greeted = output_until(&mut terminal, "[greet exited, starting a shell]").await;
+    // The shell's echo of the line typed can't contain the answer, only its output can.
+    terminal.write(b"echo \"cwd=$(pwd)=$((1+1))\"\r").await?;
+    let needle = format!("cwd={folder}=2");
+    let after = output_until(&mut terminal, &needle).await;
+    terminal.kill().await?;
+
+    assert!(greeted.contains("greeting-42"), "{greeted:?}");
+    assert!(after.contains(&needle), "{needle:?} never came: {after:?}");
+
+    Ok(())
+}
+
+/// Output up to and including `needle`, or all there was when it never came within 15 seconds.
+async fn output_until(terminal: &mut Attachment, needle: &str) -> String {
+    let mut seen = String::new();
+    let _ = tokio::time::timeout(Duration::from_secs(15), async {
+        while let Some(event) = terminal.events.recv().await {
+            if let Event::Output(bytes) = event {
+                seen.push_str(&String::from_utf8_lossy(&bytes));
+                if seen.contains(needle) {
+                    return;
+                }
+            }
+        }
+    })
+    .await;
+    seen
 }

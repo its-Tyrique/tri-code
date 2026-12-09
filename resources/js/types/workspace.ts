@@ -38,3 +38,11 @@ export interface Environment {
     checkedAt: string | null;
     projects: Project[];
 }
+
+/** What a new Window can run, as the New Window menu offers it. */
+export interface Command {
+    id: string;
+    name: string;
+    /** A lucide icon name, as `@lucide/svelte` exports it. */
+    icon: string;
+}

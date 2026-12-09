@@ -8,6 +8,7 @@ use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::{Mutex, mpsc};
 
+use crate::config::commands::Command;
 use crate::config::ssh::Ssh;
 use crate::models::{Environment, Project};
 use crate::services::commands;
@@ -237,16 +238,30 @@ async fn read_frame(reader: &mut OwnedReadHalf) -> io::Result<(u8, Vec<u8>)> {
     Ok((head[4], payload))
 }
 
-/// The shell a Project's Windows run: the login shell in its folder on Local, or on an ssh
-/// Environment `ssh -t -o ConnectTimeout=<n> <destination> 'cd -- <folder> && exec "$SHELL" -l'`,
-/// a login shell on the host in that folder.
-pub fn project_shell(project: &Project, environment: &Environment) -> Shell {
+/// What a Project's Window runs: its Command in the user's login shell, in the Project's folder.
+///
+/// The login shell alone is `$SHELL -l` on Local, and on an ssh Environment
+/// `ssh -t -o ConnectTimeout=<n> <destination> 'cd -- <folder> && exec "$SHELL" -l'`. Any other
+/// Command runs as `$SHELL -l -c <script>` (on the host, after the same `cd`), where the script runs
+/// the command line and then becomes a login shell, so the Window is still a shell when the agent quits.
+pub fn project_shell(project: &Project, environment: &Environment, command: &Command) -> Shell {
     let Some(destination) = &environment.destination else {
-        return login_shell(Some(&project.path));
+        let mut shell = login_shell(Some(&project.path));
+        if !command.command.is_empty() {
+            let script = then_login_shell(command, &commands::quote(&shell.program));
+            shell.args = vec!["-l".into(), "-c".into(), script];
+        }
+        return shell;
     };
 
     let ssh = laravel::config().section::<Ssh>().clone();
     let connect_timeout = Duration::from(ssh.connect_timeout).as_secs().max(1);
+    let remote_shell = if command.command.is_empty() {
+        r#"exec "$SHELL" -l"#.to_owned()
+    } else {
+        let script = then_login_shell(command, r#""$SHELL""#);
+        format!(r#"exec "$SHELL" -l -c {}"#, commands::quote(&script))
+    };
     // Not BatchMode, unlike commands::run: this is a real terminal, so ssh may ask for a password
     // or a host key there.
     let args = vec![
@@ -254,7 +269,7 @@ pub fn project_shell(project: &Project, environment: &Environment) -> Shell {
         "-o".to_owned(),
         format!("ConnectTimeout={connect_timeout}"),
         destination.clone(),
-        format!(r#"cd -- {} && exec "$SHELL" -l"#, commands::quote(&project.path)),
+        format!("cd -- {} && {remote_shell}", commands::quote(&project.path)),
     ];
 
     Shell {
@@ -262,6 +277,16 @@ pub fn project_shell(project: &Project, environment: &Environment) -> Shell {
         args,
         ..login_shell(None)
     }
+}
+
+/// The command line, a note that it ended, then `shell` as a login shell in its place. The note
+/// leaves out the exit code: `$?` is a parse error in fish, which would stop the command running at all.
+fn then_login_shell(command: &Command, shell: &str) -> String {
+    format!(
+        r"{}; printf '\r\n\033[90m[%s exited, starting a shell]\033[0m\r\n' {}; exec {shell} -l",
+        command.command,
+        commands::quote(command.name),
+    )
 }
 
 /// The user's login shell, started in `cwd`, or in their home folder without one.

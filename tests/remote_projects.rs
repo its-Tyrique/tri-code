@@ -5,9 +5,10 @@ mod support;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use app::config::commands::{self, Command};
 use app::models::{Environment, Project};
 use app::services::terminal_host;
-use app::services::terminals::{Event, Terminals, project_shell};
+use app::services::terminals::{Attachment, Event, Terminals, project_shell};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use support::{last_ssh_call, mark_unreachable, set_home, stub_ssh};
@@ -195,7 +196,7 @@ async fn a_remote_projects_terminal_is_ssh_into_its_folder(_app: Application) ->
     })
     .await?;
 
-    let shell = project_shell(&project, &remote);
+    let shell = project_shell(&project, &remote, commands::SHELL);
 
     assert!(shell.program.ends_with("/ssh"), "{}", shell.program);
     assert_eq!(
@@ -224,10 +225,71 @@ async fn a_local_projects_terminal_is_a_login_shell_in_its_folder(_app: Applicat
     })
     .await?;
 
-    let shell = project_shell(&project, &local);
+    let shell = project_shell(&project, &local, commands::SHELL);
 
     assert_eq!(shell.args, ["-l"]);
     assert_eq!(shell.cwd.as_deref(), Some("/tmp"));
+
+    Ok(())
+}
+
+#[laravel::test(app = stub_ssh)]
+async fn a_remote_command_runs_in_a_login_shell_in_its_folder_then_a_shell(_app: Application) -> laravel::Result<()> {
+    let remote = ssh_environment("pi@agent.lan").await?;
+    let project = create!(Project {
+        environment: &remote,
+        name: "it's here",
+        path: "/srv/it's here"
+    })
+    .await?;
+    let claude = commands::find("claude").expect("claude is a Command");
+
+    let shell = project_shell(&project, &remote, claude);
+
+    assert_eq!(
+        shell.args,
+        [
+            "-t",
+            "-o",
+            "ConnectTimeout=5",
+            "pi@agent.lan",
+            concat!(
+                r#"cd -- '/srv/it'\''s here' && exec "$SHELL" -l -c "#,
+                r#"'claude; printf '\''\r\n\033[90m[%s exited, starting a shell]\033[0m\r\n'\'' claude; exec "$SHELL" -l'"#,
+            ),
+        ]
+    );
+
+    Ok(())
+}
+
+#[laravel::test(app = stub_ssh)]
+async fn a_local_command_runs_in_a_login_shell_in_its_folder_then_a_shell(_app: Application) -> laravel::Result<()> {
+    let local = Environment::first_where(Environment::destination.is_null())
+        .await?
+        .expect("Local is created by the migration");
+    let project = create!(Project {
+        environment: &local,
+        name: "tmp",
+        path: "/tmp"
+    })
+    .await?;
+    let pi = commands::find("pi").expect("pi is a Command");
+
+    let shell = project_shell(&project, &local, pi);
+
+    assert_eq!(shell.cwd.as_deref(), Some("/tmp"));
+    assert_eq!(
+        shell.args,
+        [
+            "-l".to_owned(),
+            "-c".to_owned(),
+            format!(
+                r"pi; printf '\r\n\033[90m[%s exited, starting a shell]\033[0m\r\n' pi; exec {} -l",
+                shell.program
+            ),
+        ]
+    );
 
     Ok(())
 }
@@ -245,7 +307,7 @@ async fn a_remote_projects_terminal_starts_in_its_folder(_app: Application) -> l
     let terminals = in_process_host();
 
     let mut terminal = terminals
-        .attach("remote", project_shell(&project, &remote), 80, 24)
+        .attach("remote", project_shell(&project, &remote, commands::SHELL), 80, 24)
         .await?;
     // The shell's echo of the line typed can't contain the answer, only its output can.
     terminal.write(b"echo \"cwd=$(pwd)=$((40+2))\"\r").await?;
@@ -269,6 +331,56 @@ async fn a_remote_projects_terminal_starts_in_its_folder(_app: Application) -> l
     assert!(last_ssh_call("pi@terminal.lan").starts_with("-t -o ConnectTimeout=5 pi@terminal.lan cd -- "));
 
     Ok(())
+}
+
+#[laravel::test(app = stub_ssh)]
+async fn a_remote_command_prints_its_output_and_leaves_a_shell(_app: Application) -> laravel::Result<()> {
+    let folders = Folders::new("command", &["tri-code"]);
+    let remote = ssh_environment("pi@command.lan").await?;
+    let project = create!(Project {
+        environment: &remote,
+        name: "tri-code",
+        path: folders.path("tri-code")
+    })
+    .await?;
+    let greet = Command {
+        id: "greet",
+        name: "greet",
+        command: "echo greeting-$((40+2))",
+        icon: "SquareTerminal",
+    };
+    let terminals = in_process_host();
+
+    let mut terminal = terminals
+        .attach("remote-command", project_shell(&project, &remote, &greet), 80, 24)
+        .await?;
+    let greeted = output_until(&mut terminal, "[greet exited, starting a shell]").await;
+    terminal.write(b"echo \"cwd=$(pwd)=$((1+1))\"\r").await?;
+    let needle = format!("cwd={}=2", folders.path("tri-code"));
+    let after = output_until(&mut terminal, &needle).await;
+    terminal.kill().await?;
+
+    assert!(greeted.contains("greeting-42"), "{greeted:?}");
+    assert!(after.contains(&needle), "{needle:?} never came: {after:?}");
+
+    Ok(())
+}
+
+/// Output up to and including `needle`, or all there was when it never came within 15 seconds.
+async fn output_until(terminal: &mut Attachment, needle: &str) -> String {
+    let mut seen = String::new();
+    let _ = tokio::time::timeout(Duration::from_secs(15), async {
+        while let Some(event) = terminal.events.recv().await {
+            if let Event::Output(bytes) = event {
+                seen.push_str(&String::from_utf8_lossy(&bytes));
+                if seen.contains(needle) {
+                    return;
+                }
+            }
+        }
+    })
+    .await;
+    seen
 }
 
 /// A Terminal Host served in-process, and a client that finds it through its own info file.

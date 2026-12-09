@@ -1,6 +1,8 @@
 use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 
+use crate::config::commands::COMMANDS;
+
 pub struct HandleInertiaRequests;
 
 impl inertia::Middleware for HandleInertiaRequests {
@@ -8,6 +10,11 @@ impl inertia::Middleware for HandleInertiaRequests {
         Ok(props! {
             name => laravel::config().app.name.clone(),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
+            // What the New Window menu offers; the command lines stay on the server.
+            commands => COMMANDS
+                .iter()
+                .map(|command| serde_json::json!({ "id": command.id, "name": command.name, "icon": command.icon }))
+                .collect::<Vec<_>>(),
         })
     }
 

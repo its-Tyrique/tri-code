@@ -1,12 +1,12 @@
 <script lang="ts">
     import Canvas from '@/components/Canvas.svelte';
+    import NewWindowMenu from '@/components/NewWindowMenu.svelte';
     import OpenProjectDialog from '@/components/OpenProjectDialog.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
     import Sidebar from '@/components/Sidebar.svelte';
-    import { matchesShortcut, shortcutFor, shortcutLabel } from '@/lib/shortcuts';
+    import { matchesShortcut, shortcutFor } from '@/lib/shortcuts';
     import { closeWindow, openWindow } from '@/lib/windows';
-    import { Plus } from '@lucide/svelte';
-    import type { Environment, Window } from '@/types/workspace';
+    import type { Command, Environment, Window } from '@/types/workspace';
 
     interface Props {
         name: string;
@@ -15,9 +15,11 @@
         /** The open Project's Windows on its active workspace, in tiling order. */
         windows: Window[];
         focusedWindowId: number | null;
+        /** What the New Window menu offers. */
+        commands: Command[];
     }
 
-    let { name, environments, openProjectId, windows, focusedWindowId }: Props = $props();
+    let { name, environments, openProjectId, windows, focusedWindowId, commands }: Props = $props();
 
     let openProject = $derived(
         environments.flatMap((environment) => environment.projects).find((project) => project.id === openProjectId),
@@ -64,15 +66,7 @@
             {#if openProject}
                 <span class="font-medium text-foreground">{openProject.name}</span>
                 <span class="min-w-0 truncate font-mono text-[11px]">{openProject.path}</span>
-                <button
-                    type="button"
-                    class="ml-auto grid size-5.5 shrink-0 place-items-center rounded text-muted-foreground transition-colors duration-100 hover:bg-accent hover:text-foreground"
-                    title="New window ({shortcutLabel(shortcutFor('newWindow'))})"
-                    aria-label="New window"
-                    onclick={() => openProject && openWindow(openProject.id)}
-                >
-                    <Plus size={14} />
-                </button>
+                <NewWindowMenu projectId={openProject.id} {commands} />
             {:else}
                 {name}
             {/if}

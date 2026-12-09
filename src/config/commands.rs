@@ -36,6 +36,9 @@ pub const COMMANDS: [Command; 3] = [
     },
 ];
 
+/// The login shell: a Window's Command when none is chosen, or when its own is gone from config.
+pub const SHELL: &Command = &COMMANDS[0];
+
 /// The Command with this id, if there is one.
 pub fn find(id: &str) -> Option<&'static Command> {
     COMMANDS.iter().find(|command| command.id == id)
@@ -48,6 +51,7 @@ mod tests {
     #[test]
     fn the_shell_is_a_login_shell_and_ids_are_unique() {
         assert_eq!(find("shell").map(|shell| shell.command), Some(""));
+        assert_eq!(SHELL.id, "shell");
         assert!(find("emacs").is_none());
         for (index, command) in COMMANDS.iter().enumerate() {
             assert!(COMMANDS[index + 1..].iter().all(|other| other.id != command.id));
