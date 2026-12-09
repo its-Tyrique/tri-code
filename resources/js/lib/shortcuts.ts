@@ -1,7 +1,10 @@
 /**
- * Shortcuts are written one way in code, `Alt+O` or `Mod+Enter` (Mod is ⌘ on a Mac, Ctrl elsewhere),
- * and shown the way the user's OS shows them: ⌥O on a Mac, Alt+O on Windows and Linux.
+ * Shortcuts are written one way in code, `Mod+O` or `Alt+Enter` (Mod is ⌘ on a Mac, Ctrl elsewhere),
+ * and shown the way the user's OS shows them: ⌘O on a Mac, Ctrl+O on Windows and Linux.
  */
+
+/** Open project, as in VS Code. */
+export const openProjectShortcut = 'Mod+O';
 
 type Platform = Navigator & { userAgentData?: { platform: string } };
 
@@ -26,7 +29,23 @@ export function shortcutKeys(shortcut: string, mac = isMac): string[] {
     return [...sorted.map((modifier) => macSymbols[modifier] ?? modifier), keySymbols[key] ?? key];
 }
 
-/** The shortcut as one string, for running text and tooltips: `⌥O`, or `Alt+O`. */
+/** The shortcut as one string, for running text and tooltips: `⌘O`, or `Ctrl+O`. */
 export function shortcutLabel(shortcut: string, mac = isMac): string {
     return shortcutKeys(shortcut, mac).join(mac ? '' : '+');
+}
+
+/** Whether a key press is the shortcut, with exactly its modifiers. Letters match by key position, so ⌥ doesn't turn O into ø. */
+export function matchesShortcut(event: KeyboardEvent, shortcut: string, mac = isMac): boolean {
+    const parts = shortcut.split('+');
+    const key = parts.pop() ?? '';
+    const wants = (modifier: string) => parts.includes(modifier);
+    const isKey = /^[A-Z]$/.test(key) ? event.code === `Key${key}` : event.key === key;
+
+    return (
+        isKey &&
+        event.altKey === wants('Alt') &&
+        event.shiftKey === wants('Shift') &&
+        event.metaKey === (mac ? wants('Mod') : false) &&
+        event.ctrlKey === (mac ? wants('Ctrl') : wants('Mod') || wants('Ctrl'))
+    );
 }

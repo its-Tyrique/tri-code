@@ -37,7 +37,7 @@ Connecting a Window to a Terminal: its recent output is replayed, then its outpu
 _Avoid_: Open, connect, reconnect
 
 **Open Project Dialog**:
-The `Alt+O` dialog (or the sidebar's Open project) that adds a folder on an Environment as a Project, through its Folder Picker. Opening a folder that is already a Project adds nothing.
+The `Mod+O` dialog (⌘O on a Mac, Ctrl+O elsewhere) (or the sidebar's Open project) that adds a folder on an Environment as a Project, through its Folder Picker. Opening a folder that is already a Project adds nothing.
 _Avoid_: Add project form, folder browser
 
 **Folder Picker**:

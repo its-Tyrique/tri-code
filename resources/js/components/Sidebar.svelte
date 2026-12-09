@@ -2,6 +2,7 @@
     import { router } from '@inertiajs/svelte';
     import AddEnvironmentDialog from '@/components/AddEnvironmentDialog.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
+    import { openProjectShortcut } from '@/lib/shortcuts';
     import RemoveDialog from '@/components/RemoveDialog.svelte';
     import type { Environment, Project } from '@/types/workspace';
 
@@ -224,7 +225,7 @@
             onclick={onOpenProject}
         >
             <span class="w-4 text-center">+</span>Open project
-            <span class="ml-auto"><Shortcut keys="Alt+O" /></span>
+            <span class="ml-auto"><Shortcut keys={openProjectShortcut} /></span>
         </button>
         <button
             class="flex h-7.5 w-full items-center gap-2.5 rounded-md px-2.5 text-muted-foreground hover:bg-accent hover:text-foreground"

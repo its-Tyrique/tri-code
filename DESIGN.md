@@ -65,7 +65,7 @@ xterm.js with exactly these options; anything else changes how output looks.
 - **Focus** elsewhere: 1px `accent` outline, offset 1px (-1px on rows).
 - **Dialogs**: a native `<dialog>` that is itself the `scrim`; the box `panel`, 1px `line`, radius 10, shadow `0 30px 80px -20px shadow`. Header padding 10px 14px, 600, a bottom line, a 24px close button. Body 12px 14px. Footer right-aligned, gap 8, padding 10px 14px, a top line. Escape and a click outside close it.
 - **Menus**: `panel`, 1px `line`, radius 8, padding 4, min width 192, shadow `0 18px 50px -12px shadow`. Items 12.5px, padding 5px 8px, radius 5, `muted`, hover `hover` + `text`; shortcuts right-aligned as keycaps.
-- **Shortcuts** are written once in code (`Alt+O`, `Mod+Enter`; Mod is ⌘ on a Mac, Ctrl elsewhere) and shown as the user's OS shows them: `⌥O` on a Mac, `Alt+O` on Windows and Linux. Keycaps through `Shortcut.svelte`, running text through `shortcutLabel`; a shortcut typed out as text is a review finding.
+- **Shortcuts** are written once in code (`Mod+O`, `Alt+Enter`; Mod is ⌘ on a Mac, Ctrl elsewhere) and shown as the user's OS shows them: `⌘O` on a Mac, `Ctrl+O` on Windows and Linux. Pick them as VS Code does: Mod for the app's own commands, so they read as any Mac app's. Keycaps through `Shortcut.svelte`, running text through `shortcutLabel`; a shortcut typed out as text is a review finding.
 - **Keycaps**: 17px high, radius 3, bold 10px mono, a 3px bottom edge, `secondary`.
 - **Status dots**: 7px. Problems are written out under what they concern, in `warn`, with the fix beside them (Retry).
 - **Tooltips**: the native `title`.

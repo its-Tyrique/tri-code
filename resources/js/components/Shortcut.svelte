@@ -2,7 +2,7 @@
     import { shortcutKeys } from '@/lib/shortcuts';
 
     interface Props {
-        /** As written in code: `Alt+O`, `Mod+Enter`. */
+        /** As written in code: `Mod+O`, `Alt+Enter`. */
         keys: string;
     }
 

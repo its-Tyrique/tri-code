@@ -1,6 +1,7 @@
 <script lang="ts">
     import OpenProjectDialog from '@/components/OpenProjectDialog.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
+    import { matchesShortcut, openProjectShortcut } from '@/lib/shortcuts';
     import Sidebar from '@/components/Sidebar.svelte';
     import Terminal from '@/components/Terminal.svelte';
     import type { Environment } from '@/types/workspace';
@@ -19,9 +20,9 @@
     let isOpenProjectDialogOpen = $state(false);
     const local = $derived(environments.find((environment) => environment.destination === null));
 
-    // Capture phase, so Alt+O reaches us before a focused Terminal types it...
+    // Capture phase, so the shortcut reaches us before a focused Terminal types it...
     function onWindowKeydown(event: KeyboardEvent) {
-        if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyO') {
+        if (matchesShortcut(event, openProjectShortcut)) {
             event.preventDefault();
             event.stopPropagation();
             isOpenProjectDialogOpen = true;
@@ -56,7 +57,7 @@
                 {/key}
             {:else}
                 <div class="grid h-full place-items-center text-sm text-muted-foreground">
-                    Pick a project in the sidebar, or open one with <Shortcut keys="Alt+O" />.
+                    Pick a project in the sidebar, or open one with <Shortcut keys={openProjectShortcut} />.
                 </div>
             {/if}
         </main>
