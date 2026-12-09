@@ -23,9 +23,37 @@ export const keyTable = {
     openProject: { mac: 'Mod+O', other: 'Mod+O' },
     newWindow: { mac: 'Mod+T', other: 'Alt+Enter' },
     closeWindow: { mac: 'Mod+W', other: 'Alt+W' },
+    goToWorkspace1: { mac: 'Mod+1', other: 'Alt+1' },
+    goToWorkspace2: { mac: 'Mod+2', other: 'Alt+2' },
+    goToWorkspace3: { mac: 'Mod+3', other: 'Alt+3' },
+    goToWorkspace4: { mac: 'Mod+4', other: 'Alt+4' },
+    // ⌃⌘, since macOS keeps ⌘⇧3, ⌘⇧4 and ⌘⇧5 for screenshots.
+    sendToWorkspace1: { mac: 'Ctrl+Mod+1', other: 'Alt+Shift+1' },
+    sendToWorkspace2: { mac: 'Ctrl+Mod+2', other: 'Alt+Shift+2' },
+    sendToWorkspace3: { mac: 'Ctrl+Mod+3', other: 'Alt+Shift+3' },
+    sendToWorkspace4: { mac: 'Ctrl+Mod+4', other: 'Alt+Shift+4' },
 } satisfies Record<string, KeyBinding>;
 
 export type KeyAction = keyof typeof keyTable;
+
+/** A Project's four workspaces, 0 to 3; people see them numbered 1 to 4. */
+export const workspaces = [0, 1, 2, 3] as const;
+
+/** The key action that goes to, or sends the focused Window to, a workspace (0 to 3). */
+export function workspaceAction(kind: 'goToWorkspace' | 'sendToWorkspace', workspace: number): KeyAction {
+    return `${kind}${workspace + 1}` as KeyAction;
+}
+
+/** The workspace (0 to 3) whose go-to or send shortcut the key press is, if any. */
+export function workspaceOf(
+    event: KeyboardEvent,
+    kind: 'goToWorkspace' | 'sendToWorkspace',
+    mac = isMac,
+): number | undefined {
+    return workspaces.find((workspace) =>
+        matchesShortcut(event, shortcutFor(workspaceAction(kind, workspace), mac), mac),
+    );
+}
 
 /** The action's shortcut on this platform, as written in code: `Mod+T`, or `Alt+Enter`. */
 export function shortcutFor(action: KeyAction, mac = isMac): string {
@@ -55,12 +83,19 @@ export function shortcutLabel(shortcut: string, mac = isMac): string {
     return shortcutKeys(shortcut, mac).join(mac ? '' : '+');
 }
 
-/** Whether a key press is the shortcut, with exactly its modifiers. Letters match by key position, so ⌥ doesn't turn O into ø. */
+/**
+ * Whether a key press is the shortcut, with exactly its modifiers. Letters and digits match by key
+ * position, so ⌥ doesn't turn O into ø, nor ⇧ turn 1 into !.
+ */
 export function matchesShortcut(event: KeyboardEvent, shortcut: string, mac = isMac): boolean {
     const parts = shortcut.split('+');
     const key = parts.pop() ?? '';
     const wants = (modifier: string) => parts.includes(modifier);
-    const isKey = /^[A-Z]$/.test(key) ? event.code === `Key${key}` : event.key === key;
+    const isKey = /^[A-Z]$/.test(key)
+        ? event.code === `Key${key}`
+        : /^[0-9]$/.test(key)
+          ? event.code === `Digit${key}`
+          : event.key === key;
 
     return (
         isKey &&

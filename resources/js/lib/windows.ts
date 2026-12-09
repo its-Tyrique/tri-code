@@ -12,6 +12,16 @@ export function focusWindow(windowId: number) {
     router.patch(`/windows/${windowId}`, { focused: true }, visit);
 }
 
+/** Sends the Window to another of its Project's workspaces (0 to 3), focused there. */
+export function sendWindow(windowId: number, workspace: number) {
+    router.patch(`/windows/${windowId}`, { workspace }, visit);
+}
+
+/** Shows another of the Project's workspaces (0 to 3) on the Canvas. */
+export function goToWorkspace(projectId: number, workspace: number) {
+    router.patch(`/projects/${projectId}`, { workspace }, visit);
+}
+
 /** Closes the Window, ending its Terminal. */
 export function closeWindow(windowId: number) {
     router.delete(`/windows/${windowId}`, visit);

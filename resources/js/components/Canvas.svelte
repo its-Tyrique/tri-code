@@ -1,7 +1,7 @@
 <script lang="ts">
     import Shortcut from '@/components/Shortcut.svelte';
     import WindowFrame from '@/components/WindowFrame.svelte';
-    import { shortcutFor } from '@/lib/shortcuts';
+    import { shortcutFor, workspaceAction } from '@/lib/shortcuts';
     import { tile } from '@/lib/tile';
     import type { Window } from '@/types/workspace';
 
@@ -9,9 +9,11 @@
         /** The open Project's Windows on its active workspace, in tiling order. */
         windows: Window[];
         focusedWindowId: number | null;
+        /** The open Project's active workspace, 0 to 3. */
+        workspace: number;
     }
 
-    let { windows, focusedWindowId }: Props = $props();
+    let { windows, focusedWindowId, workspace }: Props = $props();
 
     // DESIGN.md › Size and space: Windows 12px apart and in from the edges; the main one 0.55 wide.
     const gap = 12;
@@ -54,9 +56,13 @@
         {/if}
     {:else}
         <div class="grid h-full place-items-center text-muted-foreground">
-            <p class="flex items-center gap-1.5">
-                No windows yet. Open one with <Shortcut keys={shortcutFor('newWindow')} />
-            </p>
+            <div class="flex flex-col items-center gap-1.5">
+                <p class="font-semibold text-foreground">Workspace {workspace + 1} is empty</p>
+                <p class="flex items-center gap-1.5">
+                    Open a window with <Shortcut keys={shortcutFor('newWindow')} />, or send one here with
+                    <Shortcut keys={shortcutFor(workspaceAction('sendToWorkspace', workspace))} />
+                </p>
+            </div>
         </div>
     {/each}
 </main>

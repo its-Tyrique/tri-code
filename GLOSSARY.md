@@ -10,7 +10,11 @@ _Avoid_: Host group, machine, server
 
 **Project**:
 A folder on one Environment, opened in tri-code. The **open Project** is the one opened last; the Canvas shows its Windows.
-_Avoid_: Workspace, repo
+_Avoid_: Workspace (one of a Project's four sets of Windows), repo
+
+**Workspace**:
+One of a Project's four sets of Windows, numbered 1 to 4 (0 to 3 in code). The Project keeps its **active workspace**, the one the Canvas shows; the others' Windows keep running out of sight. Each workspace has its own focused Window, so switching back lands where you were. Sending a Window to another workspace focuses it there, and the workspace it left focuses as if it had closed.
+_Avoid_: Space, desktop
 
 **Canvas**:
 The area beside the sidebar where a project's Windows are tiled.

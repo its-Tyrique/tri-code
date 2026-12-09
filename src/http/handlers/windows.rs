@@ -8,9 +8,11 @@ use crate::services::terminals::Terminals;
 #[laravel::input]
 #[validate(anyone)]
 pub struct UpdateWindow {
-    /// Focusing is the only change for now; sending to another workspace comes with workspaces.
     #[validate(accepted)]
     pub focused: Sometimes<bool>,
+    /// Sends the Window to another of its Project's workspaces.
+    #[validate(min_value(0), max_value(3))]
+    pub workspace: Sometimes<i64>,
 }
 
 /// Opens a shell Window on the Project's active workspace, after its last Window, and focuses it.
@@ -31,8 +33,20 @@ pub async fn store(project: Project) -> laravel::Result<Redirect> {
     Ok(Redirect::back())
 }
 
+/// Focuses the Window, or sends it to another workspace: it becomes that workspace's focused Window,
+/// and focus on the one it left falls back as when it closes. Sending it where it is does nothing.
 pub async fn update(mut window: Window, Valid(input): Valid<UpdateWindow>) -> laravel::Result<Redirect> {
-    if matches!(input.focused, Sometimes::Present(true)) {
+    if let Sometimes::Present(workspace) = input.workspace
+        && workspace != window.workspace
+    {
+        let left_behind = Window::on_workspace(window.project_id, window.workspace).await?;
+        update!(window {
+            workspace,
+            focused_at: laravel::now()
+        })
+        .await?;
+        Window::refocus_after_leaving(&left_behind, window.id).await?;
+    } else if matches!(input.focused, Sometimes::Present(true)) {
         update!(window {
             focused_at: laravel::now()
         })
@@ -48,23 +62,9 @@ pub async fn destroy(window: Window, terminals: Inject<Terminals>) -> laravel::R
     terminals.kill(&window.terminal_key()).await?;
 
     let windows = Window::on_workspace(window.project_id, window.workspace).await?;
-    let was_focused = Window::focused(&windows).is_some_and(|focused| focused.id == window.id);
-    let index = windows.iter().position(|other| other.id == window.id);
+    let window_id = window.id;
     window.delete().await?;
-
-    if was_focused && let Some(index) = index {
-        let fallback = if index > 0 {
-            windows.get(index - 1)
-        } else {
-            windows.get(1)
-        };
-        if let Some(mut fallback) = fallback.cloned() {
-            update!(fallback {
-                focused_at: laravel::now()
-            })
-            .await?;
-        }
-    }
+    Window::refocus_after_leaving(&windows, window_id).await?;
 
     Ok(Redirect::back())
 }

@@ -25,6 +25,9 @@ pub struct UpdateProject {
     /// Only the label: the Project's folder stays where it is.
     #[validate(required, max_length(255))]
     pub name: Sometimes<String>,
+    /// The workspace the Canvas shows: switching is a visit.
+    #[validate(min_value(0), max_value(3))]
+    pub workspace: Sometimes<i64>,
 }
 
 /// Adds the folder as a Project on its Environment and opens it; a folder that already is one is opened.

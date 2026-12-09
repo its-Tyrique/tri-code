@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { keyTable, matchesShortcut, shortcutFor, shortcutLabel } from './shortcuts';
+import { keyTable, matchesShortcut, shortcutFor, shortcutLabel, workspaceAction, workspaceOf } from './shortcuts';
 
 function keydown(init: KeyboardEventInit & { code?: string }): KeyboardEvent {
     return {
@@ -43,5 +43,35 @@ describe('the key table', () => {
         expect(matchesShortcut(altEnter, shortcutFor('newWindow', false), false)).toBe(true);
         expect(matchesShortcut(altEnter, shortcutFor('newWindow', true), true)).toBe(false);
         expect(matchesShortcut(keydown({ key: 'w', code: 'KeyW', ctrlKey: true }), 'Alt+W', false)).toBe(false);
+    });
+});
+
+describe('workspace keys', () => {
+    test('a Mac goes to a workspace with ⌘ and sends a Window with ⌃⌘', () => {
+        expect(shortcutLabel(shortcutFor(workspaceAction('goToWorkspace', 0), true), true)).toBe('⌘1');
+        expect(shortcutLabel(shortcutFor(workspaceAction('sendToWorkspace', 0), true), true)).toBe('⌃⌘1');
+        expect(shortcutLabel(shortcutFor(workspaceAction('sendToWorkspace', 3), true), true)).toBe('⌃⌘4');
+    });
+
+    test('Windows and Linux go with Alt and send with Alt+Shift', () => {
+        expect(shortcutLabel(shortcutFor(workspaceAction('goToWorkspace', 0), false), false)).toBe('Alt+1');
+        expect(shortcutLabel(shortcutFor(workspaceAction('sendToWorkspace', 0), false), false)).toBe('Alt+Shift+1');
+    });
+
+    test('a digit chord names its workspace, by key position', () => {
+        const commandTwo = keydown({ key: '2', code: 'Digit2', metaKey: true });
+        const controlCommandThree = keydown({ key: '3', code: 'Digit3', metaKey: true, ctrlKey: true });
+        // Shift turns 4 into $, so the key itself can't be matched.
+        const altShiftFour = keydown({ key: '$', code: 'Digit4', altKey: true, shiftKey: true });
+        const altOne = keydown({ key: '1', code: 'Digit1', altKey: true });
+
+        expect(workspaceOf(commandTwo, 'goToWorkspace', true)).toBe(1);
+        expect(workspaceOf(commandTwo, 'sendToWorkspace', true)).toBeUndefined();
+        expect(workspaceOf(controlCommandThree, 'sendToWorkspace', true)).toBe(2);
+        expect(workspaceOf(controlCommandThree, 'goToWorkspace', true)).toBeUndefined();
+        expect(workspaceOf(altShiftFour, 'sendToWorkspace', false)).toBe(3);
+        expect(workspaceOf(altShiftFour, 'goToWorkspace', false)).toBeUndefined();
+        expect(workspaceOf(altOne, 'goToWorkspace', false)).toBe(0);
+        expect(workspaceOf(altOne, 'goToWorkspace', true)).toBeUndefined();
     });
 });

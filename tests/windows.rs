@@ -335,3 +335,177 @@ async fn at_startup_terminals_with_no_window_are_ended(app: Application) -> lara
 
     Ok(())
 }
+
+async fn go_to_workspace(app: &Application, project: &Project, workspace: i64) {
+    app.patch(format!("/projects/{}", project.id))
+        .from("/")
+        .json(json!({ "workspace": workspace }))
+        .await
+        .assert_redirect_back_without_errors();
+}
+
+async fn send(app: &Application, window: &Window, workspace: i64) {
+    app.patch(format!("/windows/{}", window.id))
+        .from("/")
+        .json(json!({ "workspace": workspace }))
+        .await
+        .assert_redirect_back_without_errors();
+}
+
+#[laravel::test]
+async fn switching_workspace_shows_its_windows_and_survives_a_reload(app: Application) -> laravel::Result<()> {
+    let project = project("spaces").await?;
+    let first = open_window(&app, &project).await;
+
+    go_to_workspace(&app, &project, 2).await;
+
+    app.get("/")
+        .await
+        .assert_inertia()
+        .equals("environments.0.projects.0.workspace", 2)
+        .has_count("windows", 0)
+        .equals("focusedWindowId", serde_json::Value::Null);
+
+    go_to_workspace(&app, &project, 0).await;
+
+    app.get("/")
+        .await
+        .assert_inertia()
+        .has_count("windows", 1)
+        .equals("focusedWindowId", first.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_project_has_four_workspaces_0_to_3(app: Application) -> laravel::Result<()> {
+    let project = project("spaces").await?;
+
+    for workspace in ["-1", "4", "two"] {
+        app.patch(format!("/projects/{}", project.id))
+            .from("/")
+            .form([("workspace", workspace)])
+            .await
+            .assert_redirect_back_with_errors(&["workspace"]);
+    }
+
+    app.assert_database_has("projects", json!({ "id": project.id, "workspace": 0 }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_window_is_sent_only_to_workspaces_0_to_3(app: Application) -> laravel::Result<()> {
+    let project = project("spaces").await?;
+    let window = open_window(&app, &project).await;
+
+    for workspace in ["-1", "4"] {
+        app.patch(format!("/windows/{}", window.id))
+            .from("/")
+            .form([("workspace", workspace)])
+            .await
+            .assert_redirect_back_with_errors(&["workspace"]);
+    }
+
+    app.assert_database_has("windows", json!({ "id": window.id, "workspace": 0 }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_sent_window_is_focused_on_its_new_workspace_and_focus_falls_back_on_the_old(
+    app: Application,
+) -> laravel::Result<()> {
+    let project = project("spaces").await?;
+    let first = open_window(&app, &project).await;
+    let second = open_window(&app, &project).await;
+    let third = open_window(&app, &project).await;
+    go_to_workspace(&app, &project, 1).await;
+    let waiting = open_window(&app, &project).await;
+    go_to_workspace(&app, &project, 0).await;
+    focus(&app, &second).await;
+
+    send(&app, &second, 1).await;
+
+    app.get("/")
+        .await
+        .assert_inertia()
+        .has_count("windows", 2)
+        .equals("windows.0.id", first.id)
+        .equals("windows.1.id", third.id)
+        .equals("focusedWindowId", first.id);
+
+    go_to_workspace(&app, &project, 1).await;
+
+    app.get("/")
+        .await
+        .assert_inertia()
+        .has_count("windows", 2)
+        .equals("windows.0.id", second.id)
+        .equals("windows.1.id", waiting.id)
+        .equals("focusedWindowId", second.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sending_the_focused_first_window_focuses_the_new_first(app: Application) -> laravel::Result<()> {
+    let project = project("spaces").await?;
+    let first = open_window(&app, &project).await;
+    let second = open_window(&app, &project).await;
+    focus(&app, &first).await;
+
+    send(&app, &first, 3).await;
+
+    app.get("/")
+        .await
+        .assert_inertia()
+        .has_count("windows", 1)
+        .equals("focusedWindowId", second.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sending_a_window_to_its_own_workspace_does_nothing(app: Application) -> laravel::Result<()> {
+    let project = project("spaces").await?;
+    let first = open_window(&app, &project).await;
+    let second = open_window(&app, &project).await;
+    focus(&app, &first).await;
+
+    send(&app, &second, 0).await;
+
+    app.get("/")
+        .await
+        .assert_inertia()
+        .has_count("windows", 2)
+        .equals("windows.1.id", second.id)
+        .equals("focusedWindowId", first.id);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn workspace_counts_say_which_workspaces_have_windows(app: Application) -> laravel::Result<()> {
+    app.get("/")
+        .await
+        .assert_inertia()
+        .equals("workspaceCounts", json!([0, 0, 0, 0]));
+
+    let other = project("other").await?;
+    open_window(&app, &other).await;
+    let project = project("spaces").await?;
+    let first = open_window(&app, &project).await;
+    open_window(&app, &project).await;
+    open_window(&app, &project).await;
+    send(&app, &first, 3).await;
+
+    app.get("/")
+        .await
+        .assert_inertia()
+        .equals("workspaceCounts", json!([2, 0, 0, 1]));
+
+    Ok(())
+}
