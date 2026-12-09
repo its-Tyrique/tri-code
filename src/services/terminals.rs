@@ -69,7 +69,9 @@ impl Terminals {
                 FromHost::Attached { started } => started,
                 FromHost::Refused { reason } => return Err(io::Error::other(reason)),
                 FromHost::Exited { .. } => return Err(io::Error::other("the terminal exited")),
-                FromHost::Killed { .. } => return Err(io::Error::other("the terminal host answered out of turn")),
+                FromHost::Killed { .. } | FromHost::Reaped { .. } => {
+                    return Err(io::Error::other("the terminal host answered out of turn"));
+                }
             },
             _ => return Err(io::Error::other("the terminal host did not answer")),
         };
@@ -103,6 +105,34 @@ impl Terminals {
         match read_frame(&mut reader).await? {
             (KIND_JSON, payload) => match serde_json::from_slice(&payload)? {
                 FromHost::Killed { was_running } => Ok(was_running),
+                FromHost::Refused { reason } => Err(io::Error::other(reason)),
+                _ => Err(io::Error::other("the terminal host answered out of turn")),
+            },
+            _ => Err(io::Error::other("the terminal host did not answer")),
+        }
+    }
+
+    /// Ends every terminal whose key isn't in `keep` and returns their keys. Like `kill`, it never
+    /// launches the host: with none running there is nothing to end.
+    pub async fn reap(&self, keep: Vec<String>) -> io::Result<Vec<String>> {
+        let connected = {
+            let _launching = self.launching.lock().await;
+            self.try_connect().await
+        };
+        let Ok((stream, info)) = connected else {
+            return Ok(Vec::new());
+        };
+        let (mut reader, mut writer) = stream.into_split();
+        let reap = ToHost::Reap {
+            token: info.token,
+            protocol: terminal_host::PROTOCOL,
+            keep,
+        };
+        writer.write_all(&terminal_host::json_frame(&reap)).await?;
+
+        match read_frame(&mut reader).await? {
+            (KIND_JSON, payload) => match serde_json::from_slice(&payload)? {
+                FromHost::Reaped { ended } => Ok(ended),
                 FromHost::Refused { reason } => Err(io::Error::other(reason)),
                 _ => Err(io::Error::other("the terminal host answered out of turn")),
             },

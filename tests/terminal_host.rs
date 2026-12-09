@@ -216,3 +216,41 @@ async fn killing_with_no_host_running_launches_none() {
     assert!(!terminals.kill("project-1").await.unwrap());
     assert!(!info_file.exists());
 }
+
+#[laravel::test]
+async fn reaping_ends_every_terminal_not_kept_and_starts_none() {
+    let terminals = host();
+    let mut kept = terminals.attach("window-1", login_shell(None), 80, 24).await.unwrap();
+    let mut gone = terminals.attach("window-2", login_shell(None), 80, 24).await.unwrap();
+    let mut old = terminals.attach("project-7", login_shell(None), 80, 24).await.unwrap();
+
+    let ended = terminals
+        .reap(vec!["window-1".into(), "window-9".into()])
+        .await
+        .unwrap();
+
+    assert_eq!(ended, ["project-7", "window-2"]);
+    assert!(exited(&mut gone).await, "an unlisted terminal did not exit");
+    assert!(exited(&mut old).await, "an unlisted terminal did not exit");
+
+    // A listed key with no terminal is not started by the reap.
+    let mut nine = terminals.attach("window-9", login_shell(None), 80, 24).await.unwrap();
+    assert!(nine.started);
+    nine.kill().await.unwrap();
+
+    kept.write(b"echo still-$((40+2))\r").await.unwrap();
+    output_until(&mut kept, "still-42").await;
+    kept.kill().await.unwrap();
+}
+
+#[laravel::test]
+async fn reaping_with_no_host_running_launches_none() {
+    let folder = std::env::temp_dir().join(format!("tri-code-no-host-reap-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let info_file = folder.join("terminal-host.json");
+    let _ = std::fs::remove_file(&info_file);
+    let terminals = Terminals::new(info_file.clone(), PathBuf::from("/nonexistent"));
+
+    assert!(terminals.reap(Vec::new()).await.unwrap().is_empty());
+    assert!(!info_file.exists());
+}
