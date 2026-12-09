@@ -35,3 +35,11 @@ _Avoid_: Terminal id, session id
 **Attach**:
 Connecting a Window to a Terminal: its recent output is replayed, then its output streams. Closing the Window's connection **detaches**; the Terminal goes on.
 _Avoid_: Open, connect, reconnect
+
+**Open Project Dialog**:
+The `Alt+O` dialog (or the sidebar's Open project) that adds a folder on an Environment as a Project, through its Folder Picker. Opening a folder that is already a Project adds nothing.
+_Avoid_: Add project form, folder browser
+
+**Folder Picker**:
+The path field and folder list in the Open Project Dialog: it starts in the home folder, goes into and up out of folders, jumps to a typed path, and hides dot-folders unless asked.
+_Avoid_: File dialog, directory browser
