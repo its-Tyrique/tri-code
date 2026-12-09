@@ -1,5 +1,6 @@
 <script lang="ts">
     import { router } from '@inertiajs/svelte';
+    import AddEnvironmentDialog from '@/components/AddEnvironmentDialog.svelte';
     import type { Environment, Project } from '@/types/workspace';
 
     interface Props {
@@ -30,6 +31,18 @@
             { preserveScroll: true, preserveState: true },
         );
     }
+
+    let isAddingEnvironment = $state(false);
+    let retryingEnvironmentId = $state<number | null>(null);
+
+    function retry(environment: Environment) {
+        retryingEnvironmentId = environment.id;
+        router.post(
+            `/environments/${environment.id}/check`,
+            {},
+            { preserveScroll: true, preserveState: true, onFinish: () => (retryingEnvironmentId = null) },
+        );
+    }
 </script>
 
 <aside class="flex w-66 shrink-0 flex-col border-r border-edge bg-panel text-[13px]">
@@ -46,14 +59,27 @@
                     <span class="w-2.5 transition-transform" class:-rotate-90={environment.collapsed}>▾</span>
                     <span
                         class="size-1.75 shrink-0 rounded-full"
-                        class:bg-ok={environment.destination === null}
-                        class:bg-faint={environment.destination !== null}
+                        class:bg-ok={environment.problem === null}
+                        class:bg-bad={environment.problem !== null}
                     ></span>
                     {environment.name}
                     <span class="ml-auto font-mono text-[11px] tracking-normal text-faint normal-case">
                         {environment.destination ?? 'this machine'}
                     </span>
                 </button>
+
+                {#if environment.problem !== null}
+                    <p class="mx-2 mt-0.5 mb-1 pl-4.5 text-xs text-warn">
+                        {environment.problem} ·
+                        <button
+                            class="text-accent hover:underline disabled:opacity-60"
+                            disabled={retryingEnvironmentId === environment.id}
+                            onclick={() => retry(environment)}
+                        >
+                            {retryingEnvironmentId === environment.id ? 'Retrying…' : 'Retry'}
+                        </button>
+                    </p>
+                {/if}
 
                 {#if !environment.collapsed}
                     {#each environment.projects as project (project.id)}
@@ -89,6 +115,7 @@
         </button>
         <button
             class="flex h-7.5 w-full items-center gap-2.5 rounded-md px-2.5 text-muted hover:bg-raised hover:text-ink"
+            onclick={() => (isAddingEnvironment = true)}
         >
             <span class="w-4 text-center">⇄</span>Add environment
         </button>
@@ -98,4 +125,6 @@
             <span class="w-4 text-center">⚙</span>Settings
         </button>
     </div>
+
+    <AddEnvironmentDialog bind:isOpen={isAddingEnvironment} />
 </aside>

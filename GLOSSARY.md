@@ -43,3 +43,7 @@ _Avoid_: Add project form, folder browser
 **Folder Picker**:
 The path field and folder list in the Open Project Dialog: it starts in the home folder, goes into and up out of folders, jumps to a typed path, and hides dot-folders unless asked.
 _Avoid_: File dialog, directory browser
+
+**Connection test**:
+Running `true` on an ssh Environment to see whether it can be reached. Its result, the Environment's problem or none, is kept on the Environment and shown in its section; Retry runs it again. Local is never tested.
+_Avoid_: Ping, health check
