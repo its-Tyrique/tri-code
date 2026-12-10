@@ -28,6 +28,7 @@ The desktop binary (`src/bin/desktop.rs`) serves the app on a random loopback po
 - `resources/js/pages/` — Inertia Svelte page components; `resources/js/components/` — shared Svelte components.
 - `tauri.conf.json`, `capabilities/`, `icons/` — Tauri configuration.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
+- [docs/module-template.md](docs/module-template.md) — How one feature is laid out across migration, model, handler, route, Svelte page and tests. Write a new module to it.
 
 ## Commands
 
