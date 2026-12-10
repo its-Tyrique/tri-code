@@ -199,6 +199,16 @@
                 {/each}
             </div>
         </nav>
+        <div class="grid justify-items-center border-t border-border p-1.5">
+            <button
+                class="grid size-7 place-items-center rounded-[5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                aria-label="Settings"
+                title="Settings"
+                onclick={onOpenSettings}
+            >
+                <Settings size={14} />
+            </button>
+        </div>
     {:else}
         <nav class="grow overflow-auto px-1.5 pt-1 pb-2 [scrollbar-width:none]" aria-label="Projects">
             {#each environments as environment (environment.id)}
