@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
-use app::models::{Environment, KIND_GIT, Project, Window};
+use app::models::{Environment, Project, Window, WindowKind};
+use app::services::terminals::login_shell;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -50,10 +51,82 @@ async fn opening_the_git_window_twice_leaves_one_and_focuses_it(app: Application
     }
 
     let git_windows = Window::query()
-        .filter(Window::project_id.eq(project.id) & Window::kind.eq(KIND_GIT))
+        .filter(Window::project_id.eq(project.id) & Window::kind.eq(WindowKind::Git))
         .count()
         .await?;
     assert_eq!(git_windows, 1);
+    Ok(())
+}
+
+async fn open_git_window(app: &Application, project: &Project) -> laravel::Result<Window> {
+    app.post(format!("/projects/{}/windows", project.id))
+        .from("/")
+        .json(json!({ "kind": "git", "command": "claude" }))
+        .await
+        .assert_redirect_back_without_errors();
+    Ok(Window::query()
+        .filter(Window::kind.eq(WindowKind::Git))
+        .first()
+        .await?
+        .expect("the Git Window"))
+}
+
+#[laravel::test]
+async fn a_git_window_has_no_command_and_no_terminal(app: Application) -> laravel::Result<()> {
+    let project = project_at("/code/no-terminal").await?;
+    let window = open_git_window(&app, &project).await?;
+
+    assert_eq!(window.command, None);
+    assert_eq!(window.terminal_key(), None);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_git_window_cannot_be_attached_as_a_terminal(app: Application) -> laravel::Result<()> {
+    let project = project_at("/code/no-socket").await?;
+    let window = open_git_window(&app, &project).await?;
+
+    app.get(format!("/api/windows/{}/terminal", window.id))
+        .header("host", "127.0.0.1:4000")
+        .header("origin", "http://127.0.0.1:4000")
+        .await
+        .assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn closing_a_git_window_ends_no_terminal(app: Application) -> laravel::Result<()> {
+    let terminals = app.swap(app::testing::terminal_host());
+    let project = project_at("/code/close-git").await?;
+    let window = open_git_window(&app, &project).await?;
+    // A Terminal under the key a Git Window would have, as the socket once let one start.
+    let stray_key = format!("window-{}", window.id);
+    terminals.attach(&stray_key, login_shell(None), 80, 24).await?;
+
+    app.delete(format!("/windows/{}", window.id))
+        .from("/")
+        .await
+        .assert_redirect_back();
+
+    assert_eq!(Window::query().count().await?, 0);
+    assert!(
+        terminals.kill(&stray_key).await?,
+        "closing the Git Window left it running"
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn at_startup_a_terminal_under_a_git_windows_key_is_ended(app: Application) -> laravel::Result<()> {
+    let terminals = app.swap(app::testing::terminal_host());
+    let project = project_at("/code/reap-git").await?;
+    let window = open_git_window(&app, &project).await?;
+    let stray_key = format!("window-{}", window.id);
+    terminals.attach(&stray_key, login_shell(None), 80, 24).await?;
+
+    let ended = app::services::terminals::reap_orphans(&terminals).await?;
+
+    assert_eq!(ended, [stray_key]);
     Ok(())
 }
 
@@ -67,7 +140,7 @@ async fn a_git_window_reports_its_branch_and_changed_files(app: Application) -> 
         .await
         .assert_redirect_back_without_errors();
     let window = Window::query()
-        .filter(Window::kind.eq(KIND_GIT))
+        .filter(Window::kind.eq(WindowKind::Git))
         .first()
         .await?
         .expect("the Git Window");
@@ -106,7 +179,7 @@ async fn a_folder_that_is_not_a_repository_says_so(app: Application) -> laravel:
         .await
         .assert_redirect_back_without_errors();
     let window = Window::query()
-        .filter(Window::kind.eq(KIND_GIT))
+        .filter(Window::kind.eq(WindowKind::Git))
         .first()
         .await?
         .expect("the Git Window");

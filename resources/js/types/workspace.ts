@@ -22,21 +22,31 @@ export interface Project {
     transparentBars: boolean;
 }
 
-/** One tile on the Canvas, with its own Terminal. */
-export interface Window {
+interface WindowBase {
     id: number;
     projectId: number;
     /** Which of its Project's four workspaces it is on, 0 to 3. */
     workspace: number;
     /** Tiling order within the Project. */
     position: number;
-    /** The Command its Terminal runs; `shell` is the login shell. */
-    command: string;
-    /** What it shows: `terminal`, or `git` for the Git Window (ADR 0002). */
-    kind: string;
     label: string | null;
     focusedAt: string | null;
 }
+
+/** A Window with its own Terminal, running a Command; `shell` is the login shell. */
+export interface TerminalWindow extends WindowBase {
+    kind: 'terminal';
+    command: string;
+}
+
+/** The Project's Git Window: no Terminal and no Command (ADR 0002). */
+export interface GitWindow extends WindowBase {
+    kind: 'git';
+    command: null;
+}
+
+/** One tile on the Canvas; its kind says what it shows. */
+export type Window = TerminalWindow | GitWindow;
 
 /** Where Projects run: Local (no destination), or an ssh destination. */
 export interface Environment {

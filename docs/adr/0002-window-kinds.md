@@ -13,4 +13,4 @@ Decided on 2026-12-10:
 
 - The Canvas renders a `WindowFrame` per Window, and the frame's body chooses by kind: the Terminal, or the git view. The title bar, close button and focus behave the same for both.
 - Focus keys, workspaces and send-to-workspace work on git Windows unchanged, since they only look at Window rows.
-- Anything that assumes a Window has a Terminal (the Terminal Host reap at startup, `terminal_key`) must check `kind` first. A test covers the reap on a git Window.
+- Anything that assumes a Window has a Terminal (the Terminal Host reap at startup, `terminal_key`) must check `kind` first. The kind is a `WindowKind` enum, and `terminal_key()` answers `None` for a git Window, so the terminal socket (404), close, remove and reap can't reach a Terminal it doesn't have; a git Window's `command` is NULL. Tests cover each.

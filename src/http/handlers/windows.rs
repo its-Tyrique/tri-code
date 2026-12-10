@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use laravel::validation::{Field, RuleError, Sometimes, ValidationRule};
 
 use crate::config::commands;
-use crate::models::{KIND_GIT, KIND_TERMINAL, Project, Window};
+use crate::models::{Project, Window, WindowKind};
 use crate::services::terminals::Terminals;
 
 #[laravel::input]
@@ -12,21 +12,8 @@ pub struct StoreWindow {
     /// The id of the Command the Window runs; the login shell without one.
     #[validate(KnownCommand)]
     pub command: Option<String>,
-    /// `git` for the Project's Git Window; a terminal without one.
-    #[validate(KnownKind)]
-    pub kind: Option<String>,
-}
-
-/// One of the Window kinds, so a Window never has a kind the Canvas can't draw.
-pub struct KnownKind;
-
-impl ValidationRule for KnownKind {
-    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        match field.value.and_then(|value| value.as_str()) {
-            Some(kind) if kind == KIND_GIT || kind == KIND_TERMINAL => Ok(()),
-            _ => Err(field.reject("The :attribute must be a kind of Window.")),
-        }
-    }
+    /// `git` for the Project's Git Window; a terminal without one. Only kinds the Canvas can draw are taken.
+    pub kind: Option<WindowKind>,
 }
 
 /// One of the Commands in config, so a Window never stores a command line the menu didn't offer.
@@ -55,9 +42,10 @@ pub struct UpdateWindow {
 /// workspace, after its last Window, and focuses it. The Git Window is one per Project: asking for
 /// another focuses the one there is.
 pub async fn store(project: Project, Valid(input): Valid<StoreWindow>) -> laravel::Result<Redirect> {
-    if input.kind.as_deref() == Some(KIND_GIT) {
+    let kind = input.kind.unwrap_or_default();
+    if kind == WindowKind::Git {
         let existing = Window::query()
-            .filter(Window::project_id.eq(project.id) & Window::kind.eq(KIND_GIT))
+            .filter(Window::project_id.eq(project.id) & Window::kind.eq(WindowKind::Git))
             .first()
             .await?;
         if let Some(mut window) = existing {
@@ -78,8 +66,8 @@ pub async fn store(project: Project, Valid(input): Valid<StoreWindow>) -> larave
         project: &project,
         workspace: project.workspace,
         position: last_position.map_or(0, |position| position + 1),
-        command: input.command.unwrap_or_else(|| commands::SHELL.id.to_owned()),
-        kind: input.kind.unwrap_or_else(|| KIND_TERMINAL.to_owned()),
+        command: (kind == WindowKind::Terminal).then(|| input.command.unwrap_or_else(|| commands::SHELL.id.to_owned())),
+        kind,
         focused_at: laravel::now(),
     })
     .await?;
@@ -110,10 +98,12 @@ pub async fn update(mut window: Window, Valid(input): Valid<UpdateWindow>) -> la
     Ok(Redirect::back())
 }
 
-/// Closes the Window and ends its Terminal. When it was focused, focus falls to the nearest Window
+/// Closes the Window and ends its Terminal, if it has one. When it was focused, focus falls to the nearest Window
 /// before it on its workspace, else the first.
 pub async fn destroy(window: Window, terminals: Inject<Terminals>) -> laravel::Result<Redirect> {
-    terminals.kill(&window.terminal_key()).await?;
+    if let Some(key) = window.terminal_key() {
+        terminals.kill(&key).await?;
+    }
 
     let windows = Window::on_workspace(window.project_id, window.workspace).await?;
     let window_id = window.id;

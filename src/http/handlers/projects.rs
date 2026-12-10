@@ -109,8 +109,8 @@ pub async fn update(mut project: Project, Valid(input): Valid<UpdateProject>) ->
 /// Project leaves none open, rather than falling back to the one opened before it.
 pub async fn destroy(project: Project, terminals: Inject<Terminals>) -> laravel::Result<Redirect> {
     let windows = Window::query().filter(Window::project_id.eq(project.id)).get().await?;
-    for window in &windows {
-        terminals.kill(&window.terminal_key()).await?;
+    for key in windows.iter().filter_map(Window::terminal_key) {
+        terminals.kill(&key).await?;
     }
 
     let open_project = Project::query().scope(Project::opened_last).first().await?;

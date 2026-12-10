@@ -1,9 +1,20 @@
 use laravel::model::{BelongsTo, model, update};
+use laravel::prelude::*;
 use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
 
 use super::Project;
 
-/// One tile on the Canvas, with its own Terminal.
+/// What a Window shows (ADR 0002). Only a terminal Window has a Command and a Terminal.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowKind {
+    #[default]
+    Terminal,
+    Git,
+}
+
+/// One tile on the Canvas: a Terminal, or the Project's Git Window.
 #[model]
 #[serde(rename_all = "camelCase")]
 pub struct Window {
@@ -14,12 +25,10 @@ pub struct Window {
     pub workspace: i64,
     /// Tiling order within the Project.
     pub position: i64,
-    /// The Command its Terminal runs; `shell` is the login shell.
+    /// The Command its Terminal runs; `shell` is the login shell. A Git Window has none.
+    pub command: Option<String>,
     #[default]
-    pub command: String,
-    /// What it shows: `terminal`, or `git` for the Git Window (ADR 0002).
-    #[default]
-    pub kind: String,
+    pub kind: WindowKind,
     pub label: Option<String>,
     /// A workspace's focused Window is the one on it focused last.
     pub focused_at: Option<Timestamp>,
@@ -29,18 +38,14 @@ pub struct Window {
     pub project: BelongsTo<Project>,
 }
 
-pub const KIND_TERMINAL: &str = "terminal";
-pub const KIND_GIT: &str = "git";
-
 impl Window {
-    /// Whether this is the Project's Git Window.
-    pub fn is_git(&self) -> bool {
-        self.kind == KIND_GIT
-    }
-
     /// The Terminal Key of the Window's Terminal: the same Window always reaches the same shell.
-    pub fn terminal_key(&self) -> String {
-        format!("window-{}", self.id)
+    /// A Window that shows something else has no Terminal, so nothing can attach to or end one.
+    pub fn terminal_key(&self) -> Option<String> {
+        match self.kind {
+            WindowKind::Terminal => Some(format!("window-{}", self.id)),
+            WindowKind::Git => None,
+        }
     }
 
     /// The Windows on one of a Project's workspaces, in tiling order.

@@ -180,7 +180,7 @@ pub async fn reap_orphans(terminals: &Terminals) -> laravel::Result<Vec<String>>
         .get()
         .await?
         .iter()
-        .map(crate::models::Window::terminal_key)
+        .filter_map(crate::models::Window::terminal_key)
         .collect();
 
     Ok(terminals.reap(keep).await?)

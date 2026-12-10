@@ -191,10 +191,10 @@ async fn closing_a_window_ends_its_terminal_and_keeps_the_others(app: Applicatio
     let doomed = open_window(&app, &project).await;
     let kept = open_window(&app, &project).await;
     let mut doomed_terminal = terminals
-        .attach(&doomed.terminal_key(), login_shell(None), 80, 24)
+        .attach(&doomed.terminal_key().unwrap(), login_shell(None), 80, 24)
         .await?;
     let mut kept_terminal = terminals
-        .attach(&kept.terminal_key(), login_shell(None), 80, 24)
+        .attach(&kept.terminal_key().unwrap(), login_shell(None), 80, 24)
         .await?;
 
     close(&app, &doomed).await;
@@ -205,7 +205,7 @@ async fn closing_a_window_ends_its_terminal_and_keeps_the_others(app: Applicatio
         "the closed Window's Terminal still runs"
     );
     assert!(
-        terminals.kill(&kept.terminal_key()).await?,
+        terminals.kill(&kept.terminal_key().unwrap()).await?,
         "another Window's Terminal was ended"
     );
     assert!(exited(&mut kept_terminal).await);
@@ -322,7 +322,7 @@ async fn at_startup_terminals_with_no_window_are_ended(app: Application) -> lara
     let window = open_window(&app, &project).await;
 
     let mut kept = terminals
-        .attach(&window.terminal_key(), login_shell(None), 80, 24)
+        .attach(&window.terminal_key().unwrap(), login_shell(None), 80, 24)
         .await?;
     let mut old = terminals.attach("project-1", login_shell(None), 80, 24).await?;
     let mut closed = terminals.attach("window-999999", login_shell(None), 80, 24).await?;
@@ -534,7 +534,10 @@ async fn a_window_stores_the_command_it_was_opened_with(app: Application) -> lar
     let pi = open_window_running(&app, &project, "pi").await;
     let shell = open_window_running(&app, &project, "shell").await;
 
-    assert_eq!([claude.command, pi.command, shell.command], ["claude", "pi", "shell"]);
+    assert_eq!(
+        [claude.command, pi.command, shell.command],
+        [Some("claude"), Some("pi"), Some("shell")].map(|id| id.map(str::to_owned))
+    );
     app.get("/")
         .await
         .assert_inertia()

@@ -68,8 +68,8 @@ pub async fn destroy(environment: Environment, terminals: Inject<Terminals>) -> 
         .filter(Window::project_id.is_in(projects.iter().map(|project| project.id)))
         .get()
         .await?;
-    for window in &windows {
-        terminals.kill(&window.terminal_key()).await?;
+    for key in windows.iter().filter_map(Window::terminal_key) {
+        terminals.kill(&key).await?;
     }
 
     let open_project = Project::query().scope(Project::opened_last).first().await?;

@@ -170,13 +170,13 @@ async fn removing_a_project_deletes_it_and_ends_every_windows_terminal(app: Appl
     let second = window_on(&project, 1).await?;
     let kept_window = window_on(&kept, 0).await?;
     let mut first_terminal = terminals
-        .attach(&first.terminal_key(), login_shell(None), 80, 24)
+        .attach(&first.terminal_key().unwrap(), login_shell(None), 80, 24)
         .await?;
     let mut second_terminal = terminals
-        .attach(&second.terminal_key(), login_shell(None), 80, 24)
+        .attach(&second.terminal_key().unwrap(), login_shell(None), 80, 24)
         .await?;
     let mut kept_terminal = terminals
-        .attach(&kept_window.terminal_key(), login_shell(None), 80, 24)
+        .attach(&kept_window.terminal_key().unwrap(), login_shell(None), 80, 24)
         .await?;
 
     app.delete(format!("/projects/{}", project.id))
@@ -198,7 +198,7 @@ async fn removing_a_project_deletes_it_and_ends_every_windows_terminal(app: Appl
         "the removed Project's Window's Terminal still runs"
     );
     assert!(
-        terminals.kill(&kept_window.terminal_key()).await?,
+        terminals.kill(&kept_window.terminal_key().unwrap()).await?,
         "another Project's Window's Terminal was ended"
     );
     assert!(exited(&mut kept_terminal).await);
@@ -275,13 +275,13 @@ async fn removing_an_ssh_environment_removes_its_projects_and_ends_their_windows
     let other_remote_window = window_on(&other_remote, 0).await?;
     let kept_window = window_on(&kept, 0).await?;
     let mut terminal = terminals
-        .attach(&remote_window.terminal_key(), login_shell(None), 80, 24)
+        .attach(&remote_window.terminal_key().unwrap(), login_shell(None), 80, 24)
         .await?;
     let mut other_terminal = terminals
-        .attach(&other_remote_window.terminal_key(), login_shell(None), 80, 24)
+        .attach(&other_remote_window.terminal_key().unwrap(), login_shell(None), 80, 24)
         .await?;
     let mut kept_terminal = terminals
-        .attach(&kept_window.terminal_key(), login_shell(None), 80, 24)
+        .attach(&kept_window.terminal_key().unwrap(), login_shell(None), 80, 24)
         .await?;
     open(&app, &remote).await;
 
@@ -304,7 +304,7 @@ async fn removing_an_ssh_environment_removes_its_projects_and_ends_their_windows
         "the removed Project's Window's Terminal still runs"
     );
     assert!(
-        terminals.kill(&kept_window.terminal_key()).await?,
+        terminals.kill(&kept_window.terminal_key().unwrap()).await?,
         "a Local Project's Window's Terminal was ended"
     );
     assert!(exited(&mut kept_terminal).await);

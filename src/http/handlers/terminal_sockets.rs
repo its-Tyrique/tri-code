@@ -37,6 +37,10 @@ pub async fn show(
     if !is_same_origin(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
+    // A Window that shows something else, such as the Git Window, has no Terminal to start.
+    let Some(terminal_key) = window.terminal_key() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
 
     match upgrade {
         Ok(upgrade) => {
@@ -51,10 +55,7 @@ pub async fn show(
                         return;
                     }
                 };
-                match terminals
-                    .attach(&window.terminal_key(), shell, attach.cols, attach.rows)
-                    .await
-                {
+                match terminals.attach(&terminal_key, shell, attach.cols, attach.rows).await {
                     Ok(attachment) => relay(socket, attachment).await,
                     Err(error) => {
                         let _ = socket.send(Message::Text(format!("\r\n{error}\r\n").into())).await;
@@ -70,7 +71,11 @@ pub async fn show(
 async fn window_shell(window: &Window) -> laravel::Result<Shell> {
     let project = Project::find_or_fail(window.project_id).await?;
     let environment = Environment::find_or_fail(project.environment_id).await?;
-    let command = commands::find(&window.command).unwrap_or(commands::SHELL);
+    let command = window
+        .command
+        .as_deref()
+        .and_then(commands::find)
+        .unwrap_or(commands::SHELL);
 
     Ok(terminals::project_shell(&project, &environment, command))
 }

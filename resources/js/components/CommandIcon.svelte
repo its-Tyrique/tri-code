@@ -1,13 +1,13 @@
 <script module lang="ts">
-    import { Asterisk, Pi, SquareTerminal } from '@lucide/svelte';
+    import { Asterisk, GitBranch, Pi, SquareTerminal } from '@lucide/svelte';
 
     // Explicit, so only these icons are bundled rather than all of lucide.
-    const icons = { Asterisk, Pi, SquareTerminal };
+    const icons = { Asterisk, GitBranch, Pi, SquareTerminal };
 </script>
 
 <script lang="ts">
     interface Props {
-        /** A lucide icon name from a Command; an unknown one shows as a terminal. */
+        /** A lucide icon name, from a Command or a Window's kind; an unknown one shows as a terminal. */
         icon: string;
         size?: number;
         class?: string;

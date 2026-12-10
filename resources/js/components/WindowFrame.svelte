@@ -4,6 +4,7 @@
     import Terminal from '@/components/Terminal.svelte';
     import { shortcutFor, shortcutLabel } from '@/lib/shortcuts';
     import { surfaceStyle } from '@/lib/transparency';
+    import { windowTitle } from '@/lib/windowKinds';
     import { closeWindow, focusWindow } from '@/lib/windows';
     import type { Rect } from '@/lib/tile';
     import type { Command, Window } from '@/types/workspace';
@@ -27,7 +28,7 @@
 
     // The Commands are shared props, so every Window reads them without the Canvas passing them down.
     const page = usePage<{ commands: Command[] }>();
-    let command = $derived(page.props.commands.find((command) => command.id === window.command));
+    let title = $derived(windowTitle(window, page.props.commands));
 
     function onPointerDown(event: PointerEvent) {
         if (isFocused || (event.target as Element).closest('[data-close-window]')) return;
@@ -54,10 +55,8 @@
         class="flex h-7 shrink-0 items-center gap-1.75 border-b border-border bg-card pr-1 pl-2.5 text-xs"
         style={surfaceStyle('card', transparency, false)}
     >
-        <CommandIcon icon={command?.icon ?? 'SquareTerminal'} class="shrink-0 text-muted-foreground" />
-        <span class="min-w-0 grow truncate">
-            {window.label ?? (window.kind === 'git' ? 'Git' : (command?.name ?? window.command))}
-        </span>
+        <CommandIcon icon={title.icon} class="shrink-0 text-muted-foreground" />
+        <span class="min-w-0 grow truncate">{title.name}</span>
         <button
             type="button"
             data-close-window
