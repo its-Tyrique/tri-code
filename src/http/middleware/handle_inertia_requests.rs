@@ -17,7 +17,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                 .iter()
                 .map(|command| serde_json::json!({ "id": command.id, "name": command.name, "icon": command.icon }))
                 .collect::<Vec<_>>(),
-            // What the appearance controls offer, and the limits the server holds them to.
+            // From the same constants the validators use, so the controls can't offer what the server refuses.
             appearance => serde_json::json!({
                 "projectColors": COLORS,
                 "backdrops": BACKDROPS,

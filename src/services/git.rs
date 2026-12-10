@@ -51,20 +51,28 @@ pub fn parse(output: &str) -> GitStatus {
 
 /// The status of `folder` on `environment`. An error is git's own message, such as the folder not
 /// being a repository, or why the Environment couldn't run it.
+///
+/// git runs under `sh -c`, which prints a marker first: over ssh the remote login shell's rc files
+/// may print before git does, and anything before the marker is theirs, not a changed file.
 pub async fn status(environment: &Environment, folder: &str) -> Result<GitStatus, String> {
     let result = execution::run(
         environment,
-        &["git", "-C", folder, "status", "--porcelain=v1", "-b"],
+        &["sh", "-c", SCRIPT, "sh", folder],
         Duration::from_secs(10),
     )
     .await
     .map_err(|Unreachable(message)| message)?;
 
     if !result.successful() {
-        return Err(execution::failure_message(&result));
+        return Err(execution::failure_message(&result, "git"));
     }
-    Ok(parse(&result.output()))
+    let output = result.output();
+    let answer = output.find(MARKER).map_or("", |start| &output[start + MARKER.len()..]);
+    Ok(parse(answer))
 }
+
+const SCRIPT: &str = r#"printf '\000tri-code-git\000' && exec git -C "$1" status --porcelain=v1 -b"#;
+const MARKER: &str = "\0tri-code-git\0";
 
 #[cfg(test)]
 mod tests {

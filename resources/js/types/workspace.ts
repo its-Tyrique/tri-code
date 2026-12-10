@@ -8,7 +8,7 @@ export interface Project {
     openedAt: string | null;
     /** Its avatar's colour, and the primary colour while it is open. */
     color: string;
-    /** The workspace the Canvas shows, 0 to 3. */
+    /** The workspace the Canvas shows, numbered from 0. */
     workspace: number;
     /** The Backdrop behind its Windows: a preset id from `appearance.backdrops`. */
     background: string;
@@ -25,7 +25,7 @@ export interface Project {
 interface WindowBase {
     id: number;
     projectId: number;
-    /** Which of its Project's four workspaces it is on, 0 to 3. */
+    /** Which of its Project's workspaces it is on, numbered from 0. */
     workspace: number;
     /** Tiling order within the Project. */
     position: number;

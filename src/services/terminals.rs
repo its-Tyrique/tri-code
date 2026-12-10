@@ -168,6 +168,15 @@ impl Terminals {
     }
 }
 
+/// Ends the Terminals of `windows`, as closing or removing them does. A Window with no Terminal,
+/// such as the Git Window, has nothing to end.
+pub async fn end_terminals_of(terminals: &Terminals, windows: &[crate::models::Window]) -> io::Result<()> {
+    for key in windows.iter().filter_map(crate::models::Window::terminal_key) {
+        terminals.kill(&key).await?;
+    }
+    Ok(())
+}
+
 /// Ends every Terminal whose Window no longer exists, such as those of Windows closed while the
 /// app was away and the per-Project Terminals from before Windows. The desktop app runs it once at
 /// startup.
