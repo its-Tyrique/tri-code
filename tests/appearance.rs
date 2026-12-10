@@ -145,3 +145,51 @@ async fn a_transparency_above_85_percent_is_refused(app: Application) -> laravel
     assert_eq!(Project::find_or_fail(project.id).await?.transparency, 0);
     Ok(())
 }
+
+#[laravel::test]
+async fn every_page_is_given_the_appearance_options_and_their_limits(app: Application) -> laravel::Result<()> {
+    app.get("/")
+        .await
+        .assert_inertia()
+        .has_count("appearance.projectColors", 8)
+        .equals("appearance.projectColors.0", "#7aa2f7")
+        .has_count("appearance.backdrops", 5)
+        .equals("appearance.backdrops.1.id", "aurora")
+        .equals("appearance.backdrops.1.name", "Aurora")
+        .equals("appearance.themes.1.id", "light")
+        .equals("appearance.themes.1.name", "Light")
+        .equals("appearance.gapMax", 64)
+        .equals("appearance.percentMax", 85);
+    Ok(())
+}
+
+#[laravel::test]
+async fn dim_and_transparency_go_up_to_the_limit_the_page_is_given(app: Application) -> laravel::Result<()> {
+    let project = project("at-the-limit").await?;
+
+    change(&app, &project, json!({ "dim": 85, "transparency": 85 })).await;
+    app.patch(format!("/projects/{}", project.id))
+        .from("/")
+        .json(json!({ "dim": 86, "transparency": 86 }))
+        .await
+        .assert_invalid(&["dim", "transparency"]);
+
+    let saved = Project::find_or_fail(project.id).await?;
+    assert_eq!((saved.dim, saved.transparency), (85, 85));
+    Ok(())
+}
+
+#[laravel::test]
+async fn there_is_no_fifth_workspace_to_show(app: Application) -> laravel::Result<()> {
+    let project = project("four-workspaces").await?;
+
+    change(&app, &project, json!({ "workspace": 3 })).await;
+    app.patch(format!("/projects/{}", project.id))
+        .from("/")
+        .json(json!({ "workspace": 4 }))
+        .await
+        .assert_invalid(&["workspace"]);
+
+    assert_eq!(Project::find_or_fail(project.id).await?.workspace, 3);
+    Ok(())
+}

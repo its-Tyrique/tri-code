@@ -1,6 +1,5 @@
 <script lang="ts">
     import {
-        PROJECT_COLORS,
         setBackdrop,
         setDim,
         setFrosted,
@@ -8,8 +7,9 @@
         setTransparency,
         setTransparentBars,
     } from '@/lib/appearance';
-    import { BACKDROPS, backdropCss } from '@/lib/backdrop';
-    import type { Project } from '@/types/workspace';
+    import { backdropCss } from '@/lib/backdrop';
+    import type { Appearance, Project } from '@/types/workspace';
+    import { usePage } from '@inertiajs/svelte';
 
     interface Props {
         project: Project;
@@ -20,6 +20,10 @@
     }
 
     let { project, x, y, onClose }: Props = $props();
+
+    // A shared prop: the options and limits come from the server, which holds the Project to them.
+    const page = usePage<{ appearance: Appearance }>();
+    let appearance = $derived(page.props.appearance);
 
     let element: HTMLElement | undefined = $state();
 
@@ -57,7 +61,7 @@
     <section class="grid gap-1.5">
         <h4 class="text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase">Accent</h4>
         <div class="flex flex-wrap items-center gap-1.5">
-            {#each PROJECT_COLORS as color (color)}
+            {#each appearance.projectColors as color (color)}
                 <button
                     type="button"
                     class="size-5 rounded-full border border-border focus-visible:outline-1 focus-visible:outline-ring aria-pressed:outline-1 aria-pressed:outline-offset-2 aria-pressed:outline-foreground"
@@ -86,7 +90,7 @@
     <section class="grid gap-1.5">
         <h4 class="text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase">Background</h4>
         <div class="grid grid-cols-5 gap-1.5">
-            {#each BACKDROPS as backdrop (backdrop.id)}
+            {#each appearance.backdrops as backdrop (backdrop.id)}
                 <button
                     type="button"
                     class="grid gap-1 text-center text-[11px] text-muted-foreground hover:text-foreground aria-pressed:text-foreground"
@@ -118,7 +122,7 @@
             class="w-full accent-primary"
             type="range"
             min="0"
-            max="85"
+            max={appearance.percentMax}
             step="5"
             value={shownDim}
             oninput={(event) => (draggedDim = Number(event.currentTarget.value))}
@@ -141,7 +145,7 @@
             class="w-full accent-primary"
             type="range"
             min="0"
-            max="85"
+            max={appearance.percentMax}
             step="5"
             value={shownTransparency}
             oninput={(event) => (draggedTransparency = Number(event.currentTarget.value))}

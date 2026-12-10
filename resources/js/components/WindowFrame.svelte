@@ -17,7 +17,7 @@
         isFocused: boolean;
         /** False while the Canvas resizes, so Windows follow it instead of trailing behind. */
         isTiling: boolean;
-        /** How much of the Backdrop shows through, 0 to 85 percent; and whether it's frosted. */
+        /** How much of the Backdrop shows through, 0 to `appearance.percentMax`; and whether it's frosted. */
         transparency: number;
         frosted: boolean;
         /** The terminals' font, or null for the default. */
@@ -45,10 +45,7 @@
     style:top="{rect.y}px"
     style:width="{rect.width}px"
     style:height="{rect.height}px"
-    style:background={transparency > 0
-        ? `color-mix(in srgb, var(--background) ${100 - transparency}%, transparent)`
-        : undefined}
-    style:backdrop-filter={transparency > 0 && frosted ? 'blur(12px)' : undefined}
+    style={surfaceStyle('background', transparency, frosted)}
     onpointerdowncapture={onPointerDown}
 >
     <header

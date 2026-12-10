@@ -3,7 +3,7 @@ import { router } from '@inertiajs/svelte';
 // Each change is a visit, as in windows.ts: the page keeps its state across it.
 const visit = { preserveScroll: true, preserveState: true };
 
-/** Sets the Theme: `dark` or `light` (see THEMES). */
+/** Sets the Theme: `dark` or `light` (see `appearance.themes`). */
 export function setTheme(theme: string) {
     router.patch('/settings', { theme }, visit);
 }

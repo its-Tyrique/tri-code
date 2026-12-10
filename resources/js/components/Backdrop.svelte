@@ -6,7 +6,7 @@
         background: string;
         /** The Project's colour, which the preset is drawn from. */
         accent: string;
-        /** How far the canvas colour covers the Backdrop, 0 to 85 percent. */
+        /** How far the canvas colour covers the Backdrop, 0 to `appearance.percentMax`. */
         dim: number;
     }
 

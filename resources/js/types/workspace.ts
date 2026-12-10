@@ -10,11 +10,11 @@ export interface Project {
     color: string;
     /** The workspace the Canvas shows, 0 to 3. */
     workspace: number;
-    /** The Backdrop behind its Windows: a preset id from `BACKDROPS`. */
+    /** The Backdrop behind its Windows: a preset id from `appearance.backdrops`. */
     background: string;
-    /** How far the canvas colour covers the Backdrop, 0 to 85 percent. */
+    /** How far the canvas colour covers the Backdrop, 0 to `appearance.percentMax`. */
     dim: number;
-    /** How much of the Backdrop shows through the Windows, 0 to 85 percent. */
+    /** How much of the Backdrop shows through the Windows, 0 to `appearance.percentMax`. */
     transparency: number;
     /** Whether the Windows blur what is behind them. */
     frosted: boolean;
@@ -65,7 +65,7 @@ export interface Environment {
 export interface Settings {
     /** `dark` or `light`. */
     theme: string;
-    /** The px between Windows on the Canvas, 0 to 64. */
+    /** The px between Windows on the Canvas, 0 to `appearance.gapMax`. */
     gap: number;
     /** The font for the app's text, or null for the default. */
     interfaceFont: string | null;
@@ -81,4 +81,22 @@ export interface Command {
     name: string;
     /** A lucide icon name, as `@lucide/svelte` exports it. */
     icon: string;
+}
+
+/** One of a fixed set of options: the id the server stores, and its name in the UI. */
+export interface Choice {
+    id: string;
+    name: string;
+}
+
+/** What the appearance controls offer, and the limits the server holds them to: a shared prop on every page. */
+export interface Appearance {
+    /** The Project colours, in the order the server gives them out. */
+    projectColors: string[];
+    backdrops: Choice[];
+    themes: Choice[];
+    /** The largest gap between Windows, in px. */
+    gapMax: number;
+    /** The most a Project's Dim and Transparency go to, in percent. */
+    percentMax: number;
 }

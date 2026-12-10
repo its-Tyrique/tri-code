@@ -2,8 +2,8 @@
     import Modal from '@/components/ui/Modal.svelte';
     import { usePage } from '@inertiajs/svelte';
     import { setCodeFont, setGap, setInterfaceFont, setTheme } from '@/lib/settings';
-    import { GAP_MAX, THEMES, clampGap } from '@/lib/theme';
-    import type { Settings } from '@/types/workspace';
+    import { clampGap } from '@/lib/theme';
+    import type { Appearance, Settings } from '@/types/workspace';
 
     interface Props {
         settings: Settings;
@@ -12,8 +12,11 @@
 
     let { settings, onClose }: Props = $props();
 
+    const page = usePage<{ appearance: Appearance }>();
     // A font the server refused: the visit's validation errors, which the page carries until the next visit.
-    const errors = $derived((usePage().props.errors ?? {}) as Record<string, string>);
+    const errors = $derived((page.props.errors ?? {}) as Record<string, string>);
+    // The Themes and the largest gap, as the server offers and holds them.
+    let appearance = $derived(page.props.appearance);
 
     const labelClass =
         'mt-3.5 mb-1.5 text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase first:mt-0';
@@ -38,7 +41,7 @@
                 role="radiogroup"
                 aria-label="Theme"
             >
-                {#each THEMES as theme (theme.id)}
+                {#each appearance.themes as theme (theme.id)}
                     <button
                         class="px-2.5 py-0.75 text-xs text-muted-foreground not-first:border-l not-first:border-border hover:text-foreground aria-checked:bg-muted aria-checked:text-foreground"
                         role="radio"
@@ -61,16 +64,17 @@
                         class="h-6.5 w-16 rounded border border-input bg-background px-2 text-right text-foreground tabular-nums focus:border-primary focus:outline-none"
                         type="number"
                         min="0"
-                        max={GAP_MAX}
+                        max={appearance.gapMax}
                         value={settings.gap}
                         aria-label="Gap between windows"
-                        onchange={(event) => setGap(clampGap(event.currentTarget.valueAsNumber, settings.gap))}
+                        onchange={(event) =>
+                            setGap(clampGap(event.currentTarget.valueAsNumber, settings.gap, appearance.gapMax))}
                     />
                     px
                 </span>
             </label>
             <p class="mt-1.5 text-[11.5px] leading-snug text-muted-foreground">
-                The space between the windows on every project's canvas, from 0 to {GAP_MAX}px.
+                The space between the windows on every project's canvas, from 0 to {appearance.gapMax}px.
             </p>
 
             <h4 class={labelClass}>Fonts</h4>

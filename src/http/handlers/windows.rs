@@ -1,8 +1,9 @@
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::validation::{Field, RuleError, Sometimes, ValidationRule};
+use laravel::validation::{Field, Rule, RuleError, Rules, Sometimes, ValidatesRequest, ValidationRule};
 
 use crate::config::commands;
+use crate::models::project::WORKSPACES;
 use crate::models::{Project, Window, WindowKind};
 use crate::services::terminals::Terminals;
 
@@ -29,13 +30,23 @@ impl ValidationRule for KnownCommand {
 }
 
 #[laravel::input]
-#[validate(anyone)]
 pub struct UpdateWindow {
     #[validate(accepted)]
     pub focused: Sometimes<bool>,
-    /// Sends the Window to another of its Project's workspaces.
-    #[validate(min_value(0), max_value(3))]
+    /// Sends the Window to another of its Project's workspaces: below `WORKSPACES`, added in `rules`.
+    #[validate(min_value(0))]
     pub workspace: Sometimes<i64>,
+}
+
+impl ValidatesRequest for UpdateWindow {
+    async fn authorize(_request: &Request) -> laravel::Result<bool> {
+        Ok(true)
+    }
+
+    // `#[validate]` takes only literals, so the workspace count is added here.
+    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
+        Ok(rules.field("workspace", [Rule::max_value(WORKSPACES - 1)]))
+    }
 }
 
 /// Opens a Window running the Command (the login shell by default) on the Project's active

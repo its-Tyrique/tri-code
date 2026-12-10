@@ -2,7 +2,7 @@ use laravel::db::Builder;
 use laravel::model::{BelongsTo, model};
 use laravel::time::Timestamp;
 
-use super::Environment;
+use super::{Choice, Environment};
 
 /// A folder on one Environment, opened in tri-code.
 #[model]
@@ -25,10 +25,10 @@ pub struct Project {
     /// The Backdrop behind its Windows: a preset from `BACKDROPS`.
     #[default]
     pub background: String,
-    /// How far the canvas colour covers the Backdrop, 0 to 85 percent.
+    /// How far the canvas colour covers the Backdrop, 0 to `PERCENT_MAX`.
     #[default]
     pub dim: i64,
-    /// How much of the Backdrop shows through the Windows, 0 to 85 percent.
+    /// How much of the Backdrop shows through the Windows, 0 to `PERCENT_MAX`.
     #[default]
     pub transparency: i64,
     /// Whether the Windows blur what is behind them.
@@ -47,7 +47,16 @@ pub struct Project {
 pub const WORKSPACES: i64 = 4;
 
 /// The Backdrop presets, as the old app had them. The page draws each one from the Project's colour.
-pub const BACKDROPS: [&str; 5] = ["none", "aurora", "blueprint", "rings", "dusk"];
+pub const BACKDROPS: [Choice; 5] = [
+    Choice::new("none", "None"),
+    Choice::new("aurora", "Aurora"),
+    Choice::new("blueprint", "Blueprint"),
+    Choice::new("rings", "Rings"),
+    Choice::new("dusk", "Dusk"),
+];
+
+/// The most a Project's Dim and Transparency go to, in percent.
+pub const PERCENT_MAX: i64 = 85;
 
 /// The old app's project colours, given out in turn.
 pub const COLORS: [&str; 8] = [

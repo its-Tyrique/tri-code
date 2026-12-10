@@ -3,9 +3,9 @@ use std::path::Path;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
-use laravel::validation::{Field, RuleError, Sometimes, ValidationRule, invalid};
+use laravel::validation::{Field, Rule, RuleError, Rules, Sometimes, ValidatesRequest, ValidationRule, invalid};
 
-use crate::models::project::{BACKDROPS, COLORS};
+use crate::models::project::{BACKDROPS, COLORS, PERCENT_MAX, WORKSPACES};
 use crate::models::{Environment, Project, Window};
 use crate::services::folders;
 use crate::services::terminals::Terminals;
@@ -20,29 +20,42 @@ pub struct StoreProject {
 }
 
 #[laravel::input(fills = Project)]
-#[validate(anyone)]
 pub struct UpdateProject {
     /// Only the label: the Project's folder stays where it is.
     #[validate(required, max_length(255))]
     pub name: Sometimes<String>,
-    /// The workspace the Canvas shows: switching is a visit.
-    #[validate(min_value(0), max_value(3))]
+    /// The workspace the Canvas shows: switching is a visit. Below `WORKSPACES`, added in `rules`.
+    #[validate(min_value(0))]
     pub workspace: Sometimes<i64>,
     /// Its colour: its avatar's, and the primary colour while it is open.
     #[validate(regex(r"\A#[0-9A-Fa-f]{6}\z").message("The :attribute must be a colour like #7aa2f7."))]
     pub color: Sometimes<String>,
     #[validate(KnownBackdrop)]
     pub background: Sometimes<String>,
-    /// Steps of 5 in the page; the server takes any whole percentage the page can send up to 85.
-    #[validate(min_value(0), max_value(85))]
+    /// Steps of 5 in the page; the server takes any whole percentage up to `PERCENT_MAX`, added in `rules`.
+    #[validate(min_value(0))]
     pub dim: Sometimes<i64>,
-    /// How much of the Backdrop shows through the Windows, 0 to 85 percent.
-    #[validate(min_value(0), max_value(85))]
+    /// How much of the Backdrop shows through the Windows, 0 to `PERCENT_MAX`.
+    #[validate(min_value(0))]
     pub transparency: Sometimes<i64>,
     pub frosted: Sometimes<bool>,
     /// Sent as `transparentBars` by the page.
     #[serde(rename = "transparentBars")]
     pub transparent_bars: Sometimes<bool>,
+}
+
+impl ValidatesRequest for UpdateProject {
+    async fn authorize(_request: &Request) -> laravel::Result<bool> {
+        Ok(true)
+    }
+
+    // `#[validate]` takes only literals, so the limits the page is also given are added here.
+    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
+        Ok(rules
+            .field("workspace", [Rule::max_value(WORKSPACES - 1)])
+            .field("dim", [Rule::max_value(PERCENT_MAX)])
+            .field("transparency", [Rule::max_value(PERCENT_MAX)]))
+    }
 }
 
 /// One of the Backdrop presets, so a Project never stores a background the page can't draw.
@@ -51,7 +64,7 @@ pub struct KnownBackdrop;
 impl ValidationRule for KnownBackdrop {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
         match field.value.and_then(|value| value.as_str()) {
-            Some(id) if BACKDROPS.contains(&id) => Ok(()),
+            Some(id) if BACKDROPS.iter().any(|backdrop| backdrop.id == id) => Ok(()),
             _ => Err(field.reject("The :attribute must be one of the Backdrops.")),
         }
     }

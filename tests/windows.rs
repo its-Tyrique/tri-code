@@ -636,3 +636,18 @@ async fn output_until(terminal: &mut Attachment, needle: &str) -> String {
     .await;
     seen
 }
+
+#[laravel::test]
+async fn a_window_cannot_be_sent_past_the_last_workspace(app: Application) -> laravel::Result<()> {
+    let project = project("last-workspace").await?;
+    let window = open_window(&app, &project).await;
+
+    app.patch(format!("/windows/{}", window.id))
+        .from("/")
+        .json(json!({ "workspace": 4 }))
+        .await
+        .assert_invalid(&["workspace"]);
+
+    assert_eq!(Window::find_or_fail(window.id).await?.workspace, 0);
+    Ok(())
+}

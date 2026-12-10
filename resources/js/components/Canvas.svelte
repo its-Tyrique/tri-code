@@ -19,7 +19,7 @@
         dim: number;
         /** The px between Windows, from the Settings. */
         gap: number;
-        /** How much of the Backdrop shows through the Windows, 0 to 85 percent; and whether they blur it. */
+        /** How much of the Backdrop shows through the Windows, 0 to `appearance.percentMax`; and whether they blur it. */
         transparency: number;
         frosted: boolean;
         /** The terminals' font, or null for the default. */

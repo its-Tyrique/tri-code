@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { BACKDROPS, backdropCss } from './backdrop';
+import { backdropCss } from './backdrop';
 
 describe('backdropCss', () => {
     test('the plain canvas has no picture behind it', () => {
@@ -18,9 +18,5 @@ describe('backdropCss', () => {
 
     test('an unknown preset draws the plain canvas', () => {
         expect(backdropCss('wallpaper.png', '#7aa2f7')).toBe('var(--canvas)');
-    });
-
-    test('there are the five presets the server accepts', () => {
-        expect(BACKDROPS.map((backdrop) => backdrop.id)).toEqual(['none', 'aurora', 'blueprint', 'rings', 'dusk']);
     });
 });

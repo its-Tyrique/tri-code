@@ -2,11 +2,11 @@
 const tint = (accent: string, percent: number) => `color-mix(in srgb, ${accent} ${percent}%, transparent)`;
 
 /**
- * The Backdrop presets, drawn as the old app drew them (`BACKGROUNDS` on `main`). Each takes the
- * Project's colour and draws from the theme's canvas and dusk colours, so both themes follow.
- * The ids are the ones `BACKDROPS` in `src/models/project.rs` accepts.
+ * How each Backdrop preset is drawn, as the old app drew them (`BACKGROUNDS` on `main`), by the ids
+ * the server offers in `appearance.backdrops`. Each takes the Project's colour and draws from the
+ * theme's canvas and dusk colours, so both themes follow.
  */
-export const BACKDROPS = [
+const PRESETS = [
     { id: 'none', name: 'None', css: () => 'var(--canvas)' },
     {
         id: 'aurora',
@@ -36,6 +36,6 @@ export const BACKDROPS = [
 
 /** The CSS `background` for a Backdrop preset; an unknown id draws the plain canvas. */
 export function backdropCss(id: string, accent: string): string {
-    const preset = BACKDROPS.find((backdrop) => backdrop.id === id) ?? BACKDROPS[0];
+    const preset = PRESETS.find((backdrop) => backdrop.id === id) ?? PRESETS[0];
     return preset.css(accent);
 }

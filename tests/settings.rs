@@ -134,3 +134,15 @@ async fn the_sidebar_starts_open_and_its_collapse_is_saved(app: Application) -> 
     assert!(Settings::current().await?.sidebar_collapsed);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_gap_of_exactly_64px_is_taken(app: Application) -> laravel::Result<()> {
+    app.patch("/settings")
+        .from("/")
+        .json(json!({ "gap": 64 }))
+        .await
+        .assert_redirect_back_without_errors();
+
+    assert_eq!(Settings::current().await?.gap, 64);
+    Ok(())
+}
