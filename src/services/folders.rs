@@ -23,6 +23,8 @@ pub struct FolderListing {
 pub struct Folder {
     pub name: String,
     pub path: String,
+    /// Whether the folder holds a `.git`, so it is a git repository.
+    pub repository: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -75,7 +77,8 @@ fn listing_of(resolved: &Path, mut folders: Vec<Folder>) -> FolderListing {
 /// Run as `sh -c <script> sh <path> <mode>`. `~` and relative paths are taken from the home
 /// folder; symlinks and `..` are resolved with `cd -P`. Over ssh the remote login shell's rc files may print
 /// first, so the answer starts after a marker, then is NUL-separated: the path, then one name per
-/// folder inside it (none for `resolve`). A file name can't hold a NUL, so every name parses.
+/// folder inside it, each followed by `git` when it is a repository or nothing (none for `resolve`).
+/// A file name can't hold a NUL, so every name parses.
 /// The path is the resolved one on success, the expanded one with exit codes 3, 4 and 5: a missing
 /// path, a file, and an unreadable folder.
 const SCRIPT: &str = r#"
@@ -98,7 +101,10 @@ for name in * .*; do
         . | ..) continue ;;
         .*) [ "$2" = hidden ] || continue ;;
     esac
-    if [ -d "$name" ]; then printf '%s\000' "$name"; fi
+    if [ -d "$name" ]; then
+        if [ -e "$name/.git" ]; then repo=git; else repo=; fi
+        printf '%s\000%s\000' "$name" "$repo"
+    fi
 done
 exit 0
 "#;
@@ -142,10 +148,13 @@ async fn run_script(environment: &Environment, path: Option<&str>, mode: Mode) -
         (Some(0), Some(names)) => {
             let resolved = PathBuf::from(answered_path);
             let folders = names
-                .filter(|name| !name.is_empty())
-                .map(|name| Folder {
-                    path: display(&resolved.join(name)),
-                    name: name.to_owned(),
+                .collect::<Vec<_>>()
+                .chunks(2)
+                .filter(|pair| !pair[0].is_empty())
+                .map(|pair| Folder {
+                    path: display(&resolved.join(pair[0])),
+                    name: pair[0].to_owned(),
+                    repository: pair.get(1) == Some(&"git"),
                 })
                 .collect();
 

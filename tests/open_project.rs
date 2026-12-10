@@ -47,7 +47,7 @@ fn folders_url(environment: &Environment, query: &str) -> String {
 
 #[laravel::test]
 async fn the_folder_picker_lists_a_folders_children_sorted_by_name(app: Application) -> laravel::Result<()> {
-    let folders = Folders::new("listing", &["zeta", "Alpha", "beta/inner", ".git"]);
+    let folders = Folders::new("listing", &["zeta", "Alpha", "beta/inner", "tracked/.git"]);
     let local = local().await?;
 
     app.get(folders_url(&local, &format!("path={}", folders.root())))
@@ -58,12 +58,13 @@ async fn the_folder_picker_lists_a_folders_children_sorted_by_name(app: Applicat
             "path": folders.root(),
             "parent": Path::new(&folders.root()).parent().unwrap().to_string_lossy(),
             "folders": [
-                { "name": "Alpha", "path": folders.path("Alpha") },
-                { "name": "beta", "path": folders.path("beta") },
-                { "name": "zeta", "path": folders.path("zeta") },
+                { "name": "Alpha", "path": folders.path("Alpha"), "repository": false },
+                { "name": "beta", "path": folders.path("beta"), "repository": false },
+                { "name": "tracked", "path": folders.path("tracked"), "repository": true },
+                { "name": "zeta", "path": folders.path("zeta"), "repository": false },
             ],
         }))
-        .assert_json_count_at("folders", 3);
+        .assert_json_count_at("folders", 4);
 
     Ok(())
 }

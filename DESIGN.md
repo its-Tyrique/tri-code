@@ -91,6 +91,10 @@ The footer under the Canvas, 26px, on `sidebar` with a top `border`, in mono 11p
 
 Not yet, with their modules: the timer, the agent signal counts, the notifications and remote control buttons, the update and feedback buttons, the flash message, and the hold-key hints.
 
+## The Open project folder list
+
+A folder that is a git repository (it holds a `.git`) carries a small `git` badge at the right of its row: mono 10px, `muted-foreground`, in a 1px `border` box. Other folders have none.
+
 ## The Git Window
 
 A Window whose body is the branch and its changes, not a terminal: a header row (the branch in mono, then the count of changed files, and Refresh at the right), then one row per change, its status word in `muted-foreground` and its path in mono 11px. Empty reads "Nothing has changed."; a failed read shows git's own message in `destructive`. Its title is "Git".

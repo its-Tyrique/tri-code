@@ -17,6 +17,8 @@
     interface Folder {
         name: string;
         path: string;
+        /** Whether the folder is a git repository (it holds a `.git`). */
+        repository: boolean;
     }
 
     /** The folder being browsed, as the folder listing endpoint returns it. */
@@ -194,6 +196,14 @@
                 >
                     <FolderIcon size={14} class="shrink-0 text-muted-foreground" />
                     <span class="min-w-0 truncate">{folder.name}</span>
+                    {#if folder.repository}
+                        <span
+                            class="ml-auto shrink-0 rounded border border-border px-1 font-mono text-[10px] text-muted-foreground"
+                            title="A git repository"
+                        >
+                            git
+                        </span>
+                    {/if}
                 </button>
             {:else}
                 {#if listing !== null}
