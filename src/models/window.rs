@@ -17,6 +17,9 @@ pub struct Window {
     /// The Command its Terminal runs; `shell` is the login shell.
     #[default]
     pub command: String,
+    /// What it shows: `terminal`, or `git` for the Git Window (ADR 0002).
+    #[default]
+    pub kind: String,
     pub label: Option<String>,
     /// A workspace's focused Window is the one on it focused last.
     pub focused_at: Option<Timestamp>,
@@ -26,7 +29,15 @@ pub struct Window {
     pub project: BelongsTo<Project>,
 }
 
+pub const KIND_TERMINAL: &str = "terminal";
+pub const KIND_GIT: &str = "git";
+
 impl Window {
+    /// Whether this is the Project's Git Window.
+    pub fn is_git(&self) -> bool {
+        self.kind == KIND_GIT
+    }
+
     /// The Terminal Key of the Window's Terminal: the same Window always reaches the same shell.
     pub fn terminal_key(&self) -> String {
         format!("window-{}", self.id)

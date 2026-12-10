@@ -1,4 +1,5 @@
 pub mod commands;
 pub mod folders;
+pub mod git;
 pub mod terminal_host;
 pub mod terminals;

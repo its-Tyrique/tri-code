@@ -2,9 +2,9 @@
     import CommandIcon from '@/components/CommandIcon.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
     import { shortcutFor } from '@/lib/shortcuts';
-    import { openWindow } from '@/lib/windows';
+    import { openGitWindow, openWindow } from '@/lib/windows';
     import type { Command } from '@/types/workspace';
-    import { Plus } from '@lucide/svelte';
+    import { GitBranch, Plus } from '@lucide/svelte';
 
     interface Props {
         projectId: number;
@@ -111,6 +111,19 @@
                     {/if}
                 </button>
             {/each}
+            <div class="mx-0.5 my-1 h-px bg-border"></div>
+            <button
+                type="button"
+                class="flex items-center gap-2 rounded-[5px] px-2 py-1.25 text-left text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground focus:bg-accent focus:text-foreground focus:outline-none"
+                role="menuitem"
+                onclick={() => {
+                    close({ refocus: false });
+                    openGitWindow(projectId);
+                }}
+            >
+                <GitBranch size={14} />
+                <span class="grow">Git</span>
+            </button>
         </div>
     {/if}
 </div>

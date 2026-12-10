@@ -1,6 +1,7 @@
 pub mod environment_checks;
 pub mod environment_folders;
 pub mod environments;
+pub mod git_status;
 pub mod open_project;
 pub mod projects;
 pub mod settings;

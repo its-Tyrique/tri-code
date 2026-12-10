@@ -85,6 +85,10 @@ What a Project's Windows sit on, drawn behind them on the Canvas (`components/Ba
 
 Not yet: uploaded images, the Backdrop Effect, Transparency, and the Gap, which come with Settings.
 
+## The Git Window
+
+A Window whose body is the branch and its changes, not a terminal: a header row (the branch in mono, then the count of changed files, and Refresh at the right), then one row per change, its status word in `muted-foreground` and its path in mono 11px. Empty reads "Nothing has changed."; a failed read shows git's own message in `destructive`. Its title is "Git".
+
 ## Settings
 
 The Settings dialog (`components/SettingsDialog.svelte`), opened from the sidebar's Settings or `Mod+,`. The old app's dialog: a 880px box on `popover`, a page list of 216px on the left, the page on the right, its sections as uppercase labels over their controls. Appearance is the only page so far.

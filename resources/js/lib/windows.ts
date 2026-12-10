@@ -22,6 +22,11 @@ export function goToWorkspace(projectId: number, workspace: number) {
     router.patch(`/projects/${projectId}`, { workspace }, visit);
 }
 
+/** Opens the Project's Git Window, or focuses the one it has. */
+export function openGitWindow(projectId: number) {
+    router.post(`/projects/${projectId}/windows`, { kind: 'git' }, visit);
+}
+
 /** Closes the Window, ending its Terminal. */
 export function closeWindow(windowId: number) {
     router.delete(`/windows/${windowId}`, visit);

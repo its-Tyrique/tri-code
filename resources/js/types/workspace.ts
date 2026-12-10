@@ -32,6 +32,8 @@ export interface Window {
     position: number;
     /** The Command its Terminal runs; `shell` is the login shell. */
     command: string;
+    /** What it shows: `terminal`, or `git` for the Git Window (ADR 0002). */
+    kind: string;
     label: string | null;
     focusedAt: string | null;
 }

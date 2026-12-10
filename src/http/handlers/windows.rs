@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use laravel::validation::{Field, RuleError, Sometimes, ValidationRule};
 
 use crate::config::commands;
-use crate::models::{Project, Window};
+use crate::models::{KIND_GIT, KIND_TERMINAL, Project, Window};
 use crate::services::terminals::Terminals;
 
 #[laravel::input]
@@ -12,6 +12,21 @@ pub struct StoreWindow {
     /// The id of the Command the Window runs; the login shell without one.
     #[validate(KnownCommand)]
     pub command: Option<String>,
+    /// `git` for the Project's Git Window; a terminal without one.
+    #[validate(KnownKind)]
+    pub kind: Option<String>,
+}
+
+/// One of the Window kinds, so a Window never has a kind the Canvas can't draw.
+pub struct KnownKind;
+
+impl ValidationRule for KnownKind {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        match field.value.and_then(|value| value.as_str()) {
+            Some(kind) if kind == KIND_GIT || kind == KIND_TERMINAL => Ok(()),
+            _ => Err(field.reject("The :attribute must be a kind of Window.")),
+        }
+    }
 }
 
 /// One of the Commands in config, so a Window never stores a command line the menu didn't offer.
@@ -37,8 +52,23 @@ pub struct UpdateWindow {
 }
 
 /// Opens a Window running the Command (the login shell by default) on the Project's active
-/// workspace, after its last Window, and focuses it.
+/// workspace, after its last Window, and focuses it. The Git Window is one per Project: asking for
+/// another focuses the one there is.
 pub async fn store(project: Project, Valid(input): Valid<StoreWindow>) -> laravel::Result<Redirect> {
+    if input.kind.as_deref() == Some(KIND_GIT) {
+        let existing = Window::query()
+            .filter(Window::project_id.eq(project.id) & Window::kind.eq(KIND_GIT))
+            .first()
+            .await?;
+        if let Some(mut window) = existing {
+            update!(window {
+                focused_at: laravel::now()
+            })
+            .await?;
+            return Ok(Redirect::back());
+        }
+    }
+
     let last_position: Option<i64> = Window::query()
         .filter(Window::project_id.eq(project.id))
         .max(Window::position)
@@ -49,6 +79,7 @@ pub async fn store(project: Project, Valid(input): Valid<StoreWindow>) -> larave
         workspace: project.workspace,
         position: last_position.map_or(0, |position| position + 1),
         command: input.command.unwrap_or_else(|| commands::SHELL.id.to_owned()),
+        kind: input.kind.unwrap_or_else(|| KIND_TERMINAL.to_owned()),
         focused_at: laravel::now(),
     })
     .await?;

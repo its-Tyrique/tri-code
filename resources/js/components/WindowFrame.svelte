@@ -1,5 +1,6 @@
 <script lang="ts">
     import CommandIcon from '@/components/CommandIcon.svelte';
+    import GitView from '@/components/GitView.svelte';
     import Terminal from '@/components/Terminal.svelte';
     import { shortcutFor, shortcutLabel } from '@/lib/shortcuts';
     import { surfaceStyle } from '@/lib/transparency';
@@ -54,7 +55,9 @@
         style={surfaceStyle('card', transparency, false)}
     >
         <CommandIcon icon={command?.icon ?? 'SquareTerminal'} class="shrink-0 text-muted-foreground" />
-        <span class="min-w-0 grow truncate">{window.label ?? command?.name ?? window.command}</span>
+        <span class="min-w-0 grow truncate">
+            {window.label ?? (window.kind === 'git' ? 'Git' : (command?.name ?? window.command))}
+        </span>
         <button
             type="button"
             data-close-window
@@ -67,6 +70,10 @@
         </button>
     </header>
     <div class="min-h-0 grow">
-        <Terminal windowId={window.id} {isFocused} transparent={transparency > 0} {codeFont} />
+        {#if window.kind === 'git'}
+            <GitView windowId={window.id} />
+        {:else}
+            <Terminal windowId={window.id} {isFocused} transparent={transparency > 0} {codeFont} />
+        {/if}
     </div>
 </section>

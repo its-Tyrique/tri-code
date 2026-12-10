@@ -36,6 +36,10 @@ _Avoid_: UI font, system font
 The font for the terminals, set in Settings' Fonts. Empty is the terminal's own stack.
 _Avoid_: Mono font, terminal font
 
+**Git Window**:
+A Window that shows its Project's branch and changed files, read from git in the Project's folder. One per Project: asking for another focuses the one there is. Read-only for now; stage, commit and push come next.
+_Avoid_: Source control panel, VCS view.
+
 **Terminal**:
 A shell or agent running in a PTY, owned by the Terminal Host and named by its Terminal Key.
 _Avoid_: Session, console, PTY (in UI text)
