@@ -124,3 +124,13 @@ async fn only_a_project_can_be_opened(app: Application) {
         .await
         .assert_redirect_back_with_errors(&["project"]);
 }
+
+#[laravel::test]
+async fn the_workspace_page_carries_the_version_for_the_status_line(app: Application) {
+    app.get("/")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Workspace")
+        .equals("version", env!("CARGO_PKG_VERSION"));
+}

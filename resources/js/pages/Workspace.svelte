@@ -5,6 +5,7 @@
     import SettingsDialog from '@/components/SettingsDialog.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
     import Sidebar from '@/components/Sidebar.svelte';
+    import StatusLine from '@/components/StatusLine.svelte';
     import WorkspaceButtons from '@/components/WorkspaceButtons.svelte';
     import type { Direction } from '@/lib/neighbour';
     import { matchesShortcut, shortcutFor, workspaceOf, type KeyAction } from '@/lib/shortcuts';
@@ -25,10 +26,21 @@
         /** What the New Window menu offers. */
         commands: Command[];
         settings: Settings;
+        /** tri-code's version, for the status line. */
+        version: string;
     }
 
-    let { name, environments, openProjectId, windows, focusedWindowId, workspaceCounts, commands, settings }: Props =
-        $props();
+    let {
+        name,
+        environments,
+        openProjectId,
+        windows,
+        focusedWindowId,
+        workspaceCounts,
+        commands,
+        settings,
+        version,
+    }: Props = $props();
 
     let openProject = $derived(
         environments.flatMap((environment) => environment.projects).find((project) => project.id === openProjectId),
@@ -146,6 +158,7 @@
                 </p>
             </main>
         {/if}
+        <StatusLine projectId={openProjectId} {version} />
     </div>
 </div>
 

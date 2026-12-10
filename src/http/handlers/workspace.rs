@@ -43,6 +43,7 @@ pub async fn show() -> laravel::Result<Page> {
             focusedWindowId => focused_window_id,
             workspaceCounts => workspace_counts,
             settings,
+            version => env!("CARGO_PKG_VERSION"),
         },
     ))
 }

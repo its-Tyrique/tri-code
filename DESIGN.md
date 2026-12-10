@@ -85,6 +85,12 @@ What a Project's Windows sit on, drawn behind them on the Canvas (`components/Ba
 
 Not yet: uploaded images, the Backdrop Effect, Transparency, and the Gap, which come with Settings.
 
+## The status line
+
+The footer under the Canvas, 26px, on `sidebar` with a top `border`, in mono 11px `muted-foreground`. On the left, the open Project's branch chip: its branch name (`foreground`; `warning` once files have changed, `destructive` on a detached HEAD), then "n changed" or "clean". On the right, tri-code's version. A Project with no git says why in `destructive`, as the chip's title.
+
+Not yet, with their modules: the timer, the agent signal counts, the notifications and remote control buttons, the update and feedback buttons, the flash message, and the hold-key hints.
+
 ## The Git Window
 
 A Window whose body is the branch and its changes, not a terminal: a header row (the branch in mono, then the count of changed files, and Refresh at the right), then one row per change, its status word in `muted-foreground` and its path in mono 11px. Empty reads "Nothing has changed."; a failed read shows git's own message in `destructive`. Its title is "Git".

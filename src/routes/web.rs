@@ -19,6 +19,7 @@ pub fn routes(route: &mut Router) {
     route.post("/environments/{environment}/check", environment_checks::store);
     route.post("/projects/{project}/windows", windows::store);
     route.get("/windows/{window}/git", git_status::show);
+    route.get("/projects/{project}/git", git_status::project);
     route.patch("/windows/{window}", windows::update);
     route.delete("/windows/{window}", windows::destroy);
 

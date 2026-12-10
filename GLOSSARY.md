@@ -40,6 +40,10 @@ _Avoid_: Mono font, terminal font
 A Window that shows its Project's branch and changed files, read from git in the Project's folder. One per Project: asking for another focuses the one there is. Read-only for now; stage, commit and push come next.
 _Avoid_: Source control panel, VCS view.
 
+**Status line**:
+The footer under the Canvas: the open Project's branch and what has changed in it, and tri-code's version. Its other items come with their modules.
+_Avoid_: Status bar, footer.
+
 **Terminal**:
 A shell or agent running in a PTY, owned by the Terminal Host and named by its Terminal Key.
 _Avoid_: Session, console, PTY (in UI text)

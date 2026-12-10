@@ -130,3 +130,28 @@ async fn a_kind_the_canvas_cannot_draw_is_refused(app: Application) -> laravel::
     assert_eq!(Window::query().count().await?, 0);
     Ok(())
 }
+
+#[laravel::test]
+async fn the_status_line_reads_the_open_projects_branch(app: Application) -> laravel::Result<()> {
+    let folder = repository("status-line");
+    let project = project_at(folder.to_str().unwrap()).await?;
+
+    app.get(format!("/projects/{}/git", project.id))
+        .await
+        .assert_ok()
+        .assert_json_path("branch", "main")
+        .assert_json_count_at("changes", 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_status_line_says_when_the_folder_is_not_a_repository(app: Application) -> laravel::Result<()> {
+    let folder = std::env::temp_dir().join(format!("tri-code-plain-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let project = project_at(folder.to_str().unwrap()).await?;
+
+    app.get(format!("/projects/{}/git", project.id))
+        .await
+        .assert_unprocessable();
+    Ok(())
+}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { changeLabel } from './git';
+import { branchSummary, changeLabel } from './git';
 
 describe('changeLabel', () => {
     test('an untracked file is untracked', () => {
@@ -18,5 +18,26 @@ describe('changeLabel', () => {
 
     test('a rename is a rename', () => {
         expect(changeLabel('R ')).toBe('Renamed');
+    });
+});
+
+describe('branchSummary', () => {
+    test('a clean branch reads ok', () => {
+        expect(branchSummary({ branch: 'main', changes: [] })).toEqual({ branch: 'main', detail: 'clean', tone: 'ok' });
+    });
+
+    test('changed files read as a count, in warning', () => {
+        const summary = branchSummary({
+            branch: 'main',
+            changes: [
+                { code: ' M', path: 'a.rs' },
+                { code: '??', path: 'b' },
+            ],
+        });
+        expect(summary).toEqual({ branch: 'main', detail: '2 changed', tone: 'warn' });
+    });
+
+    test('a detached HEAD is bad, whatever changed', () => {
+        expect(branchSummary({ branch: 'HEAD (detached)', changes: [] }).tone).toBe('bad');
     });
 });

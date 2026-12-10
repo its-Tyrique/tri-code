@@ -21,6 +21,8 @@ Not ported yet from `terminal`: Windows support (ConPTY, killing process trees).
 Ordered so each module's dependencies come earlier.
 
 1. [~] **appearance** (545): partly done. In: the per-project Appearance popover (accent, the five Backdrop presets, Dim; sidebar right-click, Appearance…), and the Settings dialog with Theme (Dark or Light) and the Gap. Still to do: uploaded images, Backdrop Effect, Transparency, the rest of Look (fonts, style), and Settings Search, plus the other Settings pages.
+Status line: the branch chip and the version are in (DESIGN.md › The status line). The other items wait for their modules: the timer (issues), signals (agents), notifications and remote control (signals, phone), the update and feedback buttons, the flash message and the hold-key hints.
+
 2. [ ] **welcome, tour** (1100): first-run welcome and the Tour with its Sample Project. Needs Projects and appearance.
 3. [~] **git** (2626): partly done. The read-only Git Window is in (branch and changed files, local folders; #19). To do: stage, commit and push (#20), Folder of Repos (#21), then the PR and Draft parts of the old Git Window. Needs Projects.
 4. [ ] **worktrees** (1300): Worktree, Folder Copy, Leftover, Favourite. Needs git.
