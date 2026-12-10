@@ -17,6 +17,10 @@ pub struct Settings {
     /// The px between Windows on the Canvas, 0 to 64.
     #[default]
     pub gap: i64,
+    /// The font for the app's text, by name; `None` for the default.
+    pub interface_font: Option<String>,
+    /// The font for the terminals and code, by name; `None` for the default.
+    pub code_font: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

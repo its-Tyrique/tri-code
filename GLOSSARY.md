@@ -28,6 +28,14 @@ _Avoid_: Pane, panel, tab
 The dialog from the sidebar's Settings (`Mod+,`): a page list and a page. Its Appearance page holds the Theme (Dark or Light) and the Gap between windows, which apply to every project.
 _Avoid_: Preferences, options
 
+**Interface font**:
+The font for the app's text, set in Settings' Fonts. Empty is the default stack; a font that isn't installed stays named and shows the default until it is.
+_Avoid_: UI font, system font
+
+**Code font**:
+The font for the terminals, set in Settings' Fonts. Empty is the terminal's own stack.
+_Avoid_: Mono font, terminal font
+
 **Terminal**:
 A shell or agent running in a PTY, owned by the Terminal Host and named by its Terminal Key.
 _Avoid_: Session, console, PTY (in UI text)

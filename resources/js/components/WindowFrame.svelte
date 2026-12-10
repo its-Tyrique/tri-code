@@ -18,9 +18,11 @@
         /** How much of the Backdrop shows through, 0 to 85 percent; and whether it's frosted. */
         transparency: number;
         frosted: boolean;
+        /** The terminals' font, or null for the default. */
+        codeFont: string | null;
     }
 
-    let { window, rect, isFocused, isTiling, transparency, frosted }: Props = $props();
+    let { window, rect, isFocused, isTiling, transparency, frosted, codeFont }: Props = $props();
 
     // The Commands are shared props, so every Window reads them without the Canvas passing them down.
     const page = usePage<{ commands: Command[] }>();
@@ -65,6 +67,6 @@
         </button>
     </header>
     <div class="min-h-0 grow">
-        <Terminal windowId={window.id} {isFocused} transparent={transparency > 0} />
+        <Terminal windowId={window.id} {isFocused} transparent={transparency > 0} {codeFont} />
     </div>
 </section>

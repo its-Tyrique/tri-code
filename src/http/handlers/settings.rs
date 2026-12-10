@@ -13,6 +13,13 @@ pub struct UpdateSettings {
     /// The largest gap is 64px (`GAP_MAX`).
     #[validate(min_value(0), max_value(64))]
     pub gap: Sometimes<i64>,
+    /// A font's name, or empty (null) for the default. Quotes, brackets and semicolons would break the CSS it's written into.
+    #[validate(max_length(80), regex(r#"\A[^"';{}\\<>\n\r\f]*\z"#).message("The :attribute is not a font name."))]
+    #[serde(rename = "interfaceFont")]
+    pub interface_font: Sometimes<Option<String>>,
+    #[validate(max_length(80), regex(r#"\A[^"';{}\\<>\n\r\f]*\z"#).message("The :attribute is not a font name."))]
+    #[serde(rename = "codeFont")]
+    pub code_font: Sometimes<Option<String>>,
 }
 
 /// One of the Themes, so the app never stores a theme the page has no colours for.

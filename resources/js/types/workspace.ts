@@ -55,6 +55,10 @@ export interface Settings {
     theme: string;
     /** The px between Windows on the Canvas, 0 to 64. */
     gap: number;
+    /** The font for the app's text, or null for the default. */
+    interfaceFont: string | null;
+    /** The font for the terminals, or null for the default. */
+    codeFont: string | null;
 }
 
 /** What a new Window can run, as the New Window menu offers it. */

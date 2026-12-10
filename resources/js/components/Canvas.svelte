@@ -22,9 +22,12 @@
         /** How much of the Backdrop shows through the Windows, 0 to 85 percent; and whether they blur it. */
         transparency: number;
         frosted: boolean;
+        /** The terminals' font, or null for the default. */
+        codeFont: string | null;
     }
 
-    let { windows, focusedWindowId, workspace, background, accent, dim, gap, transparency, frosted }: Props = $props();
+    let { windows, focusedWindowId, workspace, background, accent, dim, gap, transparency, frosted, codeFont }: Props =
+        $props();
 
     // DESIGN.md › Size and space: Windows the Gap apart and in from the edges; the main one 0.55 wide.
     const ratio = 0.55;
@@ -71,6 +74,7 @@
                 isTiling={!isResizing}
                 {transparency}
                 {frosted}
+                {codeFont}
             />
         {/if}
     {:else}

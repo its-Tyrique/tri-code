@@ -8,7 +8,7 @@
     import WorkspaceButtons from '@/components/WorkspaceButtons.svelte';
     import type { Direction } from '@/lib/neighbour';
     import { matchesShortcut, shortcutFor, workspaceOf, type KeyAction } from '@/lib/shortcuts';
-    import { applyTheme } from '@/lib/theme';
+    import { applyInterfaceFont, applyTheme } from '@/lib/theme';
     import { surfaceStyle } from '@/lib/transparency';
     import { closeWindow, focusWindow, goToWorkspace, openWindow, sendWindow } from '@/lib/windows';
     import type { Command, Environment, Settings, Window } from '@/types/workspace';
@@ -51,6 +51,7 @@
 
     // The Theme is the page's: the light colours hang off the root element.
     $effect(() => applyTheme(settings.theme));
+    $effect(() => applyInterfaceFont(settings.interfaceFont));
 
     // DESIGN.md: `primary` is the open Project's colour, everywhere in the app.
     $effect(() => {
@@ -135,6 +136,7 @@
                     gap={settings.gap}
                     transparency={openProject.transparency}
                     frosted={openProject.frosted}
+                    codeFont={settings.codeFont}
                 />
             {/key}
         {:else}

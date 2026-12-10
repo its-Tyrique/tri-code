@@ -1,6 +1,7 @@
 <script lang="ts">
     import Modal from '@/components/ui/Modal.svelte';
-    import { setGap, setTheme } from '@/lib/settings';
+    import { usePage } from '@inertiajs/svelte';
+    import { setCodeFont, setGap, setInterfaceFont, setTheme } from '@/lib/settings';
     import { GAP_MAX, THEMES, clampGap } from '@/lib/theme';
     import type { Settings } from '@/types/workspace';
 
@@ -10,6 +11,9 @@
     }
 
     let { settings, onClose }: Props = $props();
+
+    // A font the server refused: the visit's validation errors, which the page carries until the next visit.
+    const errors = $derived((usePage().props.errors ?? {}) as Record<string, string>);
 
     const labelClass =
         'mt-3.5 mb-1.5 text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase first:mt-0';
@@ -67,6 +71,42 @@
             </label>
             <p class="mt-1.5 text-[11.5px] leading-snug text-muted-foreground">
                 The space between the windows on every project's canvas, from 0 to {GAP_MAX}px.
+            </p>
+
+            <h4 class={labelClass}>Fonts</h4>
+            <div class="grid gap-2">
+                <label class="flex items-center gap-2.5 text-xs text-muted-foreground">
+                    Interface font
+                    <input
+                        class="ml-auto h-6.5 w-48 rounded border border-input bg-background px-2 text-foreground focus:border-primary focus:outline-none"
+                        type="text"
+                        placeholder="Default"
+                        value={settings.interfaceFont ?? ''}
+                        aria-label="Interface font"
+                        onchange={(event) => setInterfaceFont(event.currentTarget.value.trim() || null)}
+                    />
+                </label>
+                {#if errors.interfaceFont}
+                    <p class="text-xs text-destructive">{errors.interfaceFont}</p>
+                {/if}
+                <label class="flex items-center gap-2.5 text-xs text-muted-foreground">
+                    Code font
+                    <input
+                        class="ml-auto h-6.5 w-48 rounded border border-input bg-background px-2 text-foreground focus:border-primary focus:outline-none"
+                        type="text"
+                        placeholder="Default"
+                        value={settings.codeFont ?? ''}
+                        aria-label="Code font"
+                        onchange={(event) => setCodeFont(event.currentTarget.value.trim() || null)}
+                    />
+                </label>
+                {#if errors.codeFont}
+                    <p class="text-xs text-destructive">{errors.codeFont}</p>
+                {/if}
+            </div>
+            <p class="mt-1.5 text-[11.5px] leading-snug text-muted-foreground">
+                A font that isn't installed stays named here, and the default shows until it is. Empty goes back to the
+                default.
             </p>
         </div>
     </div>

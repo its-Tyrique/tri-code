@@ -91,8 +91,9 @@ The Settings dialog (`components/SettingsDialog.svelte`), opened from the sideba
 
 - **Theme**: Dark (the default) or Light, from two segmented choices. Light is `:root[data-theme='light']` in `app.css`.
 - **Gap between windows**: a whole px from 0 to 64, default 12.
+- **Fonts**: an Interface font for the app's text and a Code font for the terminals, each a font name. Empty (the default) is the stacks in Type and The terminal; a name goes first in its stack, and a font that isn't installed shows the default until it is. A name can't hold quotes, brackets, semicolons, backslashes or line breaks, since it is written into a CSS string.
 
-Not yet: the other pages, and the Look's fonts and Style, which come with the rest of the Appearance page.
+Not yet: the other pages, and the Look's Style (density, corners, window look), which come with the rest of the Appearance page.
 
 ## Motion
 

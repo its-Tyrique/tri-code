@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GAP_MAX, clampGap } from './theme';
+import { GAP_MAX, clampGap, fontStack } from './theme';
 
 describe('clampGap', () => {
     test('a whole px inside the range is the gap', () => {
@@ -20,5 +20,15 @@ describe('clampGap', () => {
 
     test('an empty or non-number field keeps the gap it had', () => {
         expect(clampGap(Number.NaN, 12)).toBe(12);
+    });
+});
+
+describe('fontStack', () => {
+    test('a named font comes first, then the default', () => {
+        expect(fontStack('Iosevka', 'monospace')).toBe('"Iosevka", monospace');
+    });
+
+    test('no name is the default alone', () => {
+        expect(fontStack(null, 'monospace')).toBe('monospace');
     });
 });

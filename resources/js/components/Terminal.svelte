@@ -3,6 +3,7 @@
     import { Terminal as XTerm } from '@xterm/xterm';
     import { FitAddon } from '@xterm/addon-fit';
     import { WebglAddon } from '@xterm/addon-webgl';
+    import { TERMINAL_FONT, fontStack } from '@/lib/theme';
     import '@xterm/xterm/css/xterm.css';
 
     interface Props {
@@ -12,12 +13,15 @@
         isFocused: boolean;
         /** Shows the Backdrop through the Terminal. WebGL can't, so it's left off while this is on. */
         transparent: boolean;
+        /** The font the terminal draws in, or null for the default. */
+        codeFont: string | null;
     }
 
-    let { windowId, isFocused, transparent }: Props = $props();
+    let { windowId, isFocused, transparent, codeFont }: Props = $props();
     let host: HTMLDivElement;
     let terminal: XTerm | undefined = $state.raw();
     let webgl: WebglAddon | undefined;
+    let fit: FitAddon | undefined;
 
     $effect(() => {
         if (isFocused) terminal?.focus();
@@ -44,14 +48,14 @@
 
     onMount(() => {
         const xterm = new XTerm({
-            fontFamily: '"Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace',
+            fontFamily: TERMINAL_FONT,
             fontSize: 13,
             cursorBlink: false,
             scrollback: 5000,
             allowProposedApi: true,
             theme,
         });
-        const fit = new FitAddon();
+        fit = new FitAddon();
         xterm.loadAddon(fit);
         xterm.open(host);
         fit.fit();
@@ -77,7 +81,7 @@
         let refit: ReturnType<typeof setTimeout> | undefined;
         const observer = new ResizeObserver(() => {
             clearTimeout(refit);
-            refit = setTimeout(() => fit.fit(), 60);
+            refit = setTimeout(() => fit?.fit(), 60);
         });
         observer.observe(host);
         terminal = xterm;
@@ -104,6 +108,13 @@
 
     // Transparency: the background goes clear, and WebGL (which draws an opaque background) is
     // disposed so xterm falls back to its DOM renderer. Back to opaque, WebGL comes back.
+    $effect(() => {
+        if (!terminal) return;
+        terminal.options.fontFamily = fontStack(codeFont, TERMINAL_FONT);
+        // A new font is a new cell size: refit, so the shell's columns and rows match what is drawn.
+        fit?.fit();
+    });
+
     $effect(() => {
         const xterm = terminal;
         if (!xterm) return;
