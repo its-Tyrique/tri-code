@@ -8,6 +8,7 @@ use laravel::validation::{Field, Rule, RuleError, Rules, Sometimes, ValidatesReq
 use crate::models::project::{BACKDROPS, COLORS, PERCENT_MAX, WORKSPACES};
 use crate::models::{Environment, Project, Window};
 use crate::services::folders;
+use crate::services::logos;
 use crate::services::terminals::Terminals;
 
 #[laravel::input]
@@ -42,6 +43,8 @@ pub struct UpdateProject {
     /// Sent as `transparentBars` by the page.
     #[serde(rename = "transparentBars")]
     pub transparent_bars: Sometimes<bool>,
+    /// A logo file in the Project's folder, or null for the Auto icon. Checked in `update`.
+    pub logo: Sometimes<Option<String>>,
 }
 
 impl ValidatesRequest for UpdateProject {
@@ -114,6 +117,11 @@ pub async fn store(Valid(input): Valid<StoreProject>) -> laravel::Result<Redirec
 }
 
 pub async fn update(mut project: Project, Valid(input): Valid<UpdateProject>) -> laravel::Result<Redirect> {
+    if let Sometimes::Present(Some(file)) = &input.logo
+        && !logos::is_logo(Path::new(&project.path), file)
+    {
+        invalid!(logo => "The logo must be a logo file in this Project's folder.");
+    }
     update!(project { ..input }).await?;
     Ok(Redirect::back())
 }

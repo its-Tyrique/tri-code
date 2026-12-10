@@ -16,6 +16,8 @@ pub struct Project {
     pub position: i64,
     /// When it was last opened: the open Project is the one opened last.
     pub opened_at: Option<Timestamp>,
+    /// The logo the sidebar shows, a file in the Project's folder; empty for the Auto icon.
+    pub logo: Option<String>,
     /// Its avatar's colour, and the app's primary colour while it is open (DESIGN.md).
     #[default]
     pub color: String,

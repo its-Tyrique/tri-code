@@ -2,6 +2,7 @@
     import { router } from '@inertiajs/svelte';
     import AddEnvironmentDialog from '@/components/AddEnvironmentDialog.svelte';
     import AppearancePopover from '@/components/AppearancePopover.svelte';
+    import ProjectIcon from '@/components/ProjectIcon.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
     import { shortcutFor } from '@/lib/shortcuts';
     import RemoveDialog from '@/components/RemoveDialog.svelte';
@@ -185,8 +186,7 @@
             <div class="grid justify-items-center gap-1.5">
                 {#each allProjects as project (project.id)}
                     <button
-                        class="grid size-7 place-items-center rounded-[7px] text-xs font-bold text-background"
-                        style:background={project.color}
+                        class="rounded-[7px]"
                         class:ring-1={project.id === openProjectId}
                         class:ring-foreground={project.id === openProjectId}
                         aria-label={project.name}
@@ -194,7 +194,7 @@
                         title={project.name}
                         onclick={() => open(project)}
                     >
-                        {project.name.charAt(0).toUpperCase()}
+                        <ProjectIcon {project} />
                     </button>
                 {/each}
             </div>
@@ -273,12 +273,7 @@
                             {#each environment.projects as project (project.id)}
                                 {#if isTarget(renaming, 'project', project.id)}
                                     <div class="flex items-center gap-2 rounded-md bg-secondary p-1">
-                                        <span
-                                            class="grid size-7 shrink-0 place-items-center rounded-[7px] text-xs font-bold text-background"
-                                            style:background={project.color}
-                                        >
-                                            {project.name.charAt(0).toUpperCase()}
-                                        </span>
+                                        <ProjectIcon {project} />
                                         <input
                                             class="{inputClass} min-w-0 grow"
                                             bind:value={draftName}
@@ -298,12 +293,7 @@
                                         onclick={() => open(project)}
                                         oncontextmenu={(event) => showMenu(event, { kind: 'project', project })}
                                     >
-                                        <span
-                                            class="grid size-7 shrink-0 place-items-center rounded-[7px] text-xs font-bold text-background"
-                                            style:background={project.color}
-                                        >
-                                            {project.name.charAt(0).toUpperCase()}
-                                        </span>
+                                        <ProjectIcon {project} />
                                         <span class="min-w-0 grow truncate">{project.name}</span>
                                     </button>
                                 {/if}

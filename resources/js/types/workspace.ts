@@ -20,6 +20,8 @@ export interface Project {
     frosted: boolean;
     /** Whether the sidebar and bars are transparent too, at the same value. */
     transparentBars: boolean;
+    /** The logo file in its folder the sidebar shows, or null for the Auto icon. */
+    logo: string | null;
 }
 
 interface WindowBase {

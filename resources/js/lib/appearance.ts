@@ -8,6 +8,11 @@ export function setProjectColour(projectId: number, color: string) {
     router.patch(`/projects/${projectId}`, { color }, visit);
 }
 
+/** Sets the logo the sidebar shows: a file in the Project's folder, or null for the Auto icon. */
+export function setLogo(projectId: number, logo: string | null) {
+    router.patch(`/projects/${projectId}`, { logo }, visit);
+}
+
 /** Sets the Backdrop behind the Project's Windows: a preset id. */
 export function setBackdrop(projectId: number, background: string) {
     router.patch(`/projects/${projectId}`, { background }, visit);

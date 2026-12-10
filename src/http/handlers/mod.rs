@@ -3,6 +3,7 @@ pub mod environment_folders;
 pub mod environments;
 pub mod git_status;
 pub mod open_project;
+pub mod project_logos;
 pub mod projects;
 pub mod settings;
 pub mod terminal_sockets;

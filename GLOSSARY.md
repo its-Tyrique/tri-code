@@ -40,6 +40,14 @@ _Avoid_: Mono font, terminal font
 A Window that shows its Project's branch and changed files, read from git in the Project's folder on its Environment, local or over ssh. One per Project: asking for another focuses the one there is. Read-only for now; stage, commit and push come next.
 _Avoid_: Source control panel, VCS view.
 
+**Project Icon**:
+The tile a Project is drawn as in the sidebar: a logo file from its folder, or its first letter. **Auto** is tri-code's pick (the first curated logo the folder has); a logo chosen in Appearance › Icon stays until Auto is chosen again.
+_Avoid_: Avatar, logo (for the tile itself), image.
+
+**Workspace File**:
+A VS Code `.code-workspace` file in a Project's folder. The Open project dialog lists it as a row that opens the folder it is in; it is not a Project of its own, and it is not one of a Project's four workspaces.
+_Avoid_: Workspace (on its own, which is one of the four window spaces), project file.
+
 **Status line**:
 The footer under the Canvas: the open Project's branch and what has changed in it, and tri-code's version. Its other items come with their modules.
 _Avoid_: Status bar, footer.

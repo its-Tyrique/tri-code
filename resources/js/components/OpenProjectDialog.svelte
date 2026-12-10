@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onMount, tick } from 'svelte';
     import { router } from '@inertiajs/svelte';
-    import { CornerLeftUp, Folder as FolderIcon } from '@lucide/svelte';
+    import { Braces, CornerLeftUp, Folder as FolderIcon } from '@lucide/svelte';
     import Shortcut from '@/components/Shortcut.svelte';
     import Button from '@/components/ui/Button.svelte';
     import Modal from '@/components/ui/Modal.svelte';
@@ -26,6 +26,8 @@
         path: string;
         parent: string | null;
         folders: Folder[];
+        /** The `.code-workspace` files here: each opens this folder. */
+        workspaces: Folder[];
     }
 
     let { environments, onClose }: Props = $props();
@@ -113,6 +115,16 @@
         );
     }
 
+    /** The last part of a folder's path, as the row names it. */
+    function folderName(path: string | undefined): string {
+        return path?.split(/[\\/]/).filter(Boolean).pop() ?? '';
+    }
+
+    /** Whether a folder is already a Project on this Environment, so it is in the sidebar. */
+    function isOpenProject(path: string): boolean {
+        return environment.projects.some((project) => project.path === path);
+    }
+
     function toggleHidden() {
         isShowingHidden = !isShowingHidden;
         if (listing !== null) void browse(listing.path);
@@ -188,6 +200,23 @@
                     <CornerLeftUp size={14} />..
                 </button>
             {/if}
+            {#each listing?.workspaces ?? [] as workspace (workspace.path)}
+                <button
+                    class="flex h-6.5 w-full items-center gap-2 rounded-[5px] px-2 text-left hover:bg-accent focus:bg-secondary focus:outline-none"
+                    title="Opens the folder it is in: {listing?.path}"
+                    onclick={() => open()}
+                    onkeydown={onRowKeydown}
+                >
+                    <Braces size={14} class="shrink-0 text-primary" />
+                    <span class="min-w-0 truncate">{workspace.name}</span>
+                    <span class="ml-auto flex shrink-0 items-center gap-1.5">
+                        <span class="text-[11px] text-muted-foreground">opens {folderName(listing?.path)}</span>
+                        <span class="rounded border border-primary px-1 font-mono text-[10px] text-primary">
+                            workspace
+                        </span>
+                    </span>
+                </button>
+            {/each}
             {#each listing?.folders ?? [] as folder (folder.path)}
                 <button
                     class="flex h-6.5 w-full items-center gap-2 rounded-[5px] px-2 text-left hover:bg-accent focus:bg-secondary focus:outline-none"
@@ -196,14 +225,19 @@
                 >
                     <FolderIcon size={14} class="shrink-0 text-muted-foreground" />
                     <span class="min-w-0 truncate">{folder.name}</span>
-                    {#if folder.repository}
-                        <span
-                            class="ml-auto shrink-0 rounded border border-primary px-1 font-mono text-[10px] text-primary"
-                            title="A git repository"
-                        >
-                            git
-                        </span>
-                    {/if}
+                    <span class="ml-auto flex shrink-0 items-center gap-1.5">
+                        {#if isOpenProject(folder.path)}
+                            <span class="text-[11px] text-muted-foreground" title="Already in the sidebar">open</span>
+                        {/if}
+                        {#if folder.repository}
+                            <span
+                                class="rounded border border-primary px-1 font-mono text-[10px] text-primary"
+                                title="A git repository"
+                            >
+                                git
+                            </span>
+                        {/if}
+                    </span>
                 </button>
             {:else}
                 {#if listing !== null}

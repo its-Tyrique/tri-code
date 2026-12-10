@@ -1,8 +1,8 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    environment_checks, environment_folders, environments, git_status, open_project, projects, settings, windows,
-    workspace,
+    environment_checks, environment_folders, environments, git_status, open_project, project_logos, projects, settings,
+    windows, workspace,
 };
 
 pub fn routes(route: &mut Router) {
@@ -20,6 +20,8 @@ pub fn routes(route: &mut Router) {
     route.post("/projects/{project}/windows", windows::store);
     route.get("/windows/{window}/git", git_status::show);
     route.get("/projects/{project}/git", git_status::project);
+    route.get("/projects/{project}/logos", project_logos::index);
+    route.get("/projects/{project}/logo", project_logos::show);
     route.patch("/windows/{window}", windows::update);
     route.delete("/windows/{window}", windows::destroy);
 

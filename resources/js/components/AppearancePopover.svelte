@@ -3,11 +3,13 @@
         setBackdrop,
         setDim,
         setFrosted,
+        setLogo,
         setProjectColour,
         setTransparency,
         setTransparentBars,
     } from '@/lib/appearance';
     import { backdropCss } from '@/lib/backdrop';
+    import { fetchLogos, previewUrl, type LogoList } from '@/lib/logos';
     import type { Appearance, Project } from '@/types/workspace';
     import { usePage } from '@inertiajs/svelte';
 
@@ -33,6 +35,17 @@
     let draggedTransparency = $state<number | null>(null);
     let shownTransparency = $derived(draggedTransparency ?? project.transparency);
 
+    // The logos the folder offers, read when the popover opens; the picker shows at most this many.
+    const PICKER_LIMIT = 12;
+    let logoList = $state<LogoList | null>(null);
+    let logoProblem = $state<string | null>(null);
+    $effect(() => {
+        fetchLogos(project.id).then(
+            (list) => (logoList = list),
+            (failure: Error) => (logoProblem = failure.message),
+        );
+    });
+
     // A press outside closes it, as the old app's popover did; a press inside is left alone.
     function onPointerDown(event: PointerEvent) {
         if (element && event.target instanceof Node && !element.contains(event.target)) onClose();
@@ -57,6 +70,44 @@
         <span class="truncate font-semibold">{project.name}</span>
         <span class="text-[11px] text-muted-foreground">appearance</span>
     </div>
+
+    <section class="grid gap-1.5">
+        <h4 class="text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase">Icon</h4>
+        {#if logoProblem}
+            <p class="text-xs text-muted-foreground">{logoProblem}</p>
+        {:else if logoList}
+            <div class="flex flex-wrap gap-1.5">
+                <button
+                    type="button"
+                    class="grid size-8 place-items-center overflow-hidden rounded-[7px] border border-border bg-background aria-pressed:outline-1 aria-pressed:outline-offset-2 aria-pressed:outline-foreground focus-visible:outline-1 focus-visible:outline-ring"
+                    title="Auto: the first logo tri-code finds in the folder"
+                    aria-label="Auto icon"
+                    aria-pressed={project.logo === null}
+                    onclick={() => setLogo(project.id, null)}
+                >
+                    {#if logoList.auto}
+                        <img src={previewUrl(project.id, logoList.auto)} alt="" class="size-6 object-contain" />
+                    {:else}
+                        <span class="text-[10px] text-muted-foreground">Auto</span>
+                    {/if}
+                </button>
+                {#each logoList.logos.slice(0, PICKER_LIMIT) as file (file)}
+                    <button
+                        type="button"
+                        class="grid size-8 place-items-center overflow-hidden rounded-[7px] border border-border bg-background aria-pressed:outline-1 aria-pressed:outline-offset-2 aria-pressed:outline-foreground focus-visible:outline-1 focus-visible:outline-ring"
+                        title={file}
+                        aria-label="Logo {file}"
+                        aria-pressed={project.logo === file}
+                        onclick={() => setLogo(project.id, file)}
+                    >
+                        <img src={previewUrl(project.id, file)} alt="" class="size-6 object-contain" />
+                    </button>
+                {:else}
+                    <p class="text-xs text-muted-foreground">No logos in this folder yet.</p>
+                {/each}
+            </div>
+        {/if}
+    </section>
 
     <section class="grid gap-1.5">
         <h4 class="text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase">Accent</h4>

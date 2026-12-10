@@ -85,6 +85,12 @@ What a Project's Windows sit on, drawn behind them on the Canvas (`components/Ba
 
 Not yet: uploaded images, the Backdrop Effect, Transparency, and the Gap, which come with Settings.
 
+## The project icon
+
+The sidebar draws each Project as a 28px tile on its colour, rounded 7px. Its icon is a logo file from the Project's folder, shown at 20px with 4px around it, or the first letter of its name when there is none. The rail's chip is the same tile.
+
+In the Appearance panel, the **Icon** section comes first: an **Auto** tile (the first curated logo the folder has, such as `logo.svg`, `public/favicon.png` or `src-tauri/icons/icon.png`), then up to 12 logos the folder offers, likely ones first. The chosen one is outlined in `foreground`. A folder with no logos says so.
+
 ## The status line
 
 The footer under the Canvas, 26px, on `sidebar` with a top `border`, in mono 11px `muted-foreground`. On the left, the open Project's branch chip: its branch name (`foreground`; `warning` once files have changed, `destructive` on a detached HEAD), then "n changed" or "clean". On the right, tri-code's version. A Project with no git says why in `destructive`, as the chip's title.
@@ -93,7 +99,9 @@ Not yet, with their modules: the timer, the agent signal counts, the notificatio
 
 ## The Open project folder list
 
-A folder that is a git repository (it holds a `.git`) carries a small `git` badge at the right of its row: mono 10px, `primary` text in a 1px `primary` box, so it shows without a hover. Other folders have none.
+A folder that is a git repository (it holds a `.git`) carries a small `git` badge at the right of its row: mono 10px, `primary` text in a 1px `primary` box, so it shows without a hover. A folder that is already in the sidebar says "open" in `muted-foreground`, so it is not added twice.
+
+Above the folders, each `.code-workspace` file in the folder is a row with a `primary` braces icon, its name, "opens <folder>" and a `workspace` badge in the same box as `git`. Clicking it opens the folder it is in as a Project (the file is not a Project of its own). The row's title says which folder that is.
 
 ## The Git Window
 

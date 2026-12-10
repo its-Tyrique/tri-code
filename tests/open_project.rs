@@ -252,3 +252,21 @@ async fn opening_a_missing_folder_is_a_validation_error(app: Application) -> lar
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_code_workspace_file_is_listed_apart_from_the_folders(app: Application) -> laravel::Result<()> {
+    let folders = Folders::new("workspaces", &["api", "web"]);
+    std::fs::write(std::path::Path::new(&folders.root()).join("shop.code-workspace"), "{}").unwrap();
+    let local = local().await?;
+
+    app.get(folders_url(&local, &format!("path={}", folders.root())))
+        .header("accept", "application/json")
+        .await
+        .assert_ok()
+        .assert_json_count_at("folders", 2)
+        .assert_json_count_at("workspaces", 1)
+        .assert_json_path("workspaces.0.name", "shop.code-workspace")
+        .assert_json_path("workspaces.0.path", folders.path("shop.code-workspace"));
+
+    Ok(())
+}

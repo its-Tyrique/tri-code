@@ -17,6 +17,8 @@ pub struct FolderListing {
     /// `None` at the root.
     pub parent: Option<String>,
     pub folders: Vec<Folder>,
+    /// The VS Code `.code-workspace` files in it: each opens the folder that holds it.
+    pub workspaces: Vec<Folder>,
 }
 
 #[derive(Debug, Serialize)]
@@ -56,18 +58,21 @@ pub async fn list(
     run_script(environment, path, Mode::List { include_hidden }).await
 }
 
-fn listing_of(resolved: &Path, mut folders: Vec<Folder>) -> FolderListing {
-    folders.sort_by(|a, b| {
+fn listing_of(resolved: &Path, mut folders: Vec<Folder>, mut workspaces: Vec<Folder>) -> FolderListing {
+    let by_name = |a: &Folder, b: &Folder| {
         a.name
             .to_lowercase()
             .cmp(&b.name.to_lowercase())
             .then_with(|| a.name.cmp(&b.name))
-    });
+    };
+    folders.sort_by(by_name);
+    workspaces.sort_by(by_name);
 
     FolderListing {
         path: display(resolved),
         parent: resolved.parent().map(display),
         folders,
+        workspaces,
     }
 }
 
@@ -77,8 +82,8 @@ fn listing_of(resolved: &Path, mut folders: Vec<Folder>) -> FolderListing {
 /// Run as `sh -c <script> sh <path> <mode>`. `~` and relative paths are taken from the home
 /// folder; symlinks and `..` are resolved with `cd -P`. Over ssh the remote login shell's rc files may print
 /// first, so the answer starts after a marker, then is NUL-separated: the path, then one name per
-/// folder inside it, each followed by `git` when it is a repository or nothing (none for `resolve`).
-/// A file name can't hold a NUL, so every name parses.
+/// folder inside it, each followed by `git` when it is a repository or nothing, then each `.code-workspace` file
+/// followed by `workspace` (none of these for `resolve`). A file name can't hold a NUL, so every name parses.
 /// The path is the resolved one on success, the expanded one with exit codes 3, 4 and 5: a missing
 /// path, a file, and an unreadable folder.
 const SCRIPT: &str = r#"
@@ -105,6 +110,9 @@ for name in * .*; do
         if [ -e "$name/.git" ]; then repo=git; else repo=; fi
         printf '%s\000%s\000' "$name" "$repo"
     fi
+done
+for name in *.code-workspace; do
+    [ -f "$name" ] && printf '%s\000workspace\000' "$name"
 done
 exit 0
 "#;
@@ -147,18 +155,22 @@ async fn run_script(environment: &Environment, path: Option<&str>, mode: Mode) -
     match (result.exit_code(), fields) {
         (Some(0), Some(names)) => {
             let resolved = PathBuf::from(answered_path);
-            let folders = names
-                .collect::<Vec<_>>()
-                .chunks(2)
-                .filter(|pair| !pair[0].is_empty())
-                .map(|pair| Folder {
+            let mut folders = Vec::new();
+            let mut workspaces = Vec::new();
+            for pair in names.collect::<Vec<_>>().chunks(2).filter(|pair| !pair[0].is_empty()) {
+                let entry = Folder {
                     path: display(&resolved.join(pair[0])),
                     name: pair[0].to_owned(),
                     repository: pair.get(1) == Some(&"git"),
-                })
-                .collect();
+                };
+                if pair.get(1) == Some(&"workspace") {
+                    workspaces.push(entry);
+                } else {
+                    folders.push(entry);
+                }
+            }
 
-            Ok(listing_of(&resolved, folders))
+            Ok(listing_of(&resolved, folders, workspaces))
         }
         (Some(EXIT_MISSING), _) => Err(FolderError::Missing(answered_path)),
         (Some(EXIT_NOT_A_FOLDER), _) => Err(FolderError::NotAFolder(answered_path)),
