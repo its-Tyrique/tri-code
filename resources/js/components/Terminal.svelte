@@ -10,11 +10,14 @@
         windowId: number;
         /** The focused Window's Terminal takes the keyboard. */
         isFocused: boolean;
+        /** Shows the Backdrop through the Terminal. WebGL can't, so it's left off while this is on. */
+        transparent: boolean;
     }
 
-    let { windowId, isFocused }: Props = $props();
+    let { windowId, isFocused, transparent }: Props = $props();
     let host: HTMLDivElement;
     let terminal: XTerm | undefined = $state.raw();
+    let webgl: WebglAddon | undefined;
 
     $effect(() => {
         if (isFocused) terminal?.focus();
@@ -51,7 +54,6 @@
         const fit = new FitAddon();
         xterm.loadAddon(fit);
         xterm.open(host);
-        loadWebgl(xterm);
         fit.fit();
 
         const query = new URLSearchParams({ cols: `${xterm.cols}`, rows: `${xterm.rows}` });
@@ -93,13 +95,29 @@
 
     function loadWebgl(xterm: XTerm) {
         try {
-            xterm.loadAddon(new WebglAddon());
+            webgl = new WebglAddon();
+            xterm.loadAddon(webgl);
         } catch {
             // Without WebGL, xterm keeps its DOM renderer...
         }
     }
+
+    // Transparency: the background goes clear, and WebGL (which draws an opaque background) is
+    // disposed so xterm falls back to its DOM renderer. Back to opaque, WebGL comes back.
+    $effect(() => {
+        const xterm = terminal;
+        if (!xterm) return;
+        xterm.options.allowTransparency = transparent;
+        xterm.options.theme = { ...theme, background: transparent ? 'rgba(0, 0, 0, 0)' : theme.background };
+        if (transparent) {
+            webgl?.dispose();
+            webgl = undefined;
+        } else if (!webgl) {
+            loadWebgl(xterm);
+        }
+    });
 </script>
 
-<div class="h-full w-full bg-background pt-1.5 pl-2">
+<div class="h-full w-full pt-1.5 pl-2" class:bg-background={!transparent}>
     <div bind:this={host} class="h-full w-full"></div>
 </div>

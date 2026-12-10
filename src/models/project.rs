@@ -28,6 +28,15 @@ pub struct Project {
     /// How far the canvas colour covers the Backdrop, 0 to 85 percent.
     #[default]
     pub dim: i64,
+    /// How much of the Backdrop shows through the Windows, 0 to 85 percent.
+    #[default]
+    pub transparency: i64,
+    /// Whether the Windows blur what is behind them.
+    #[default]
+    pub frosted: bool,
+    /// Whether the sidebar and bars are transparent too, at the same value.
+    #[default]
+    pub transparent_bars: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     #[belongs_to]

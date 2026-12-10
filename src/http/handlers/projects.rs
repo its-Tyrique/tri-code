@@ -36,6 +36,13 @@ pub struct UpdateProject {
     /// Steps of 5 in the page; the server takes any whole percentage the page can send up to 85.
     #[validate(min_value(0), max_value(85))]
     pub dim: Sometimes<i64>,
+    /// How much of the Backdrop shows through the Windows, 0 to 85 percent.
+    #[validate(min_value(0), max_value(85))]
+    pub transparency: Sometimes<i64>,
+    pub frosted: Sometimes<bool>,
+    /// Sent as `transparentBars` by the page.
+    #[serde(rename = "transparentBars")]
+    pub transparent_bars: Sometimes<bool>,
 }
 
 /// One of the Backdrop presets, so a Project never stores a background the page can't draw.

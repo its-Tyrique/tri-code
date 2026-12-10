@@ -14,6 +14,12 @@ export interface Project {
     background: string;
     /** How far the canvas colour covers the Backdrop, 0 to 85 percent. */
     dim: number;
+    /** How much of the Backdrop shows through the Windows, 0 to 85 percent. */
+    transparency: number;
+    /** Whether the Windows blur what is behind them. */
+    frosted: boolean;
+    /** Whether the sidebar and bars are transparent too, at the same value. */
+    transparentBars: boolean;
 }
 
 /** One tile on the Canvas, with its own Terminal. */

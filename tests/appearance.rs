@@ -101,3 +101,47 @@ async fn a_colour_that_is_not_a_hex_colour_is_refused(app: Application) -> larav
     assert_ne!(saved.color, "rebeccapurple");
     Ok(())
 }
+
+#[laravel::test]
+async fn a_new_project_is_opaque_and_not_frosted(_app: Application) -> laravel::Result<()> {
+    let project = project("opaque").await?;
+
+    let saved = Project::find_or_fail(project.id).await?;
+
+    assert_eq!(saved.transparency, 0);
+    assert!(!saved.frosted);
+    assert!(!saved.transparent_bars);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_transparency_with_blur_and_bars_is_saved(app: Application) -> laravel::Result<()> {
+    let project = project("glass").await?;
+
+    change(
+        &app,
+        &project,
+        json!({ "transparency": 40, "frosted": true, "transparentBars": true }),
+    )
+    .await;
+
+    let saved = Project::find_or_fail(project.id).await?;
+    assert_eq!(saved.transparency, 40);
+    assert!(saved.frosted);
+    assert!(saved.transparent_bars);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_transparency_above_85_percent_is_refused(app: Application) -> laravel::Result<()> {
+    let project = project("too-clear").await?;
+
+    app.patch(format!("/projects/{}", project.id))
+        .from("/")
+        .json(json!({ "transparency": 90 }))
+        .await
+        .assert_invalid(&["transparency"]);
+
+    assert_eq!(Project::find_or_fail(project.id).await?.transparency, 0);
+    Ok(())
+}

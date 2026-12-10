@@ -9,6 +9,7 @@
     import type { Direction } from '@/lib/neighbour';
     import { matchesShortcut, shortcutFor, workspaceOf, type KeyAction } from '@/lib/shortcuts';
     import { applyTheme } from '@/lib/theme';
+    import { surfaceStyle } from '@/lib/transparency';
     import { closeWindow, focusWindow, goToWorkspace, openWindow, sendWindow } from '@/lib/windows';
     import type { Command, Environment, Settings, Window } from '@/types/workspace';
 
@@ -32,6 +33,11 @@
     let openProject = $derived(
         environments.flatMap((environment) => environment.projects).find((project) => project.id === openProjectId),
     );
+    // The bars (sidebar and header) take the Windows' Transparency only when the Project says so.
+    let barTransparency = $derived(openProject?.transparentBars ? openProject.transparency : 0);
+    let barFrosted = $derived(openProject?.frosted ?? false);
+    let sidebarStyle = $derived(surfaceStyle('sidebar', barTransparency, barFrosted));
+    let headerStyle = $derived(surfaceStyle('card', barTransparency, barFrosted));
     let isOpenProjectDialogOpen = $state(false);
     let isSettingsOpen = $state(false);
     let canvas: ReturnType<typeof Canvas> | undefined = $state();
@@ -99,10 +105,12 @@
         {openProjectId}
         onOpenProject={() => (isOpenProjectDialogOpen = true)}
         onOpenSettings={() => (isSettingsOpen = true)}
+        style={sidebarStyle}
     />
     <div class="flex min-w-0 grow flex-col">
         <header
             class="flex h-8.5 shrink-0 items-center gap-2.5 border-b border-border bg-card pr-1.5 pl-3 text-xs text-muted-foreground"
+            style={headerStyle}
         >
             {#if openProject}
                 <WorkspaceButtons project={openProject} {workspaceCounts} />
@@ -125,6 +133,8 @@
                     accent={openProject.color}
                     dim={openProject.dim}
                     gap={settings.gap}
+                    transparency={openProject.transparency}
+                    frosted={openProject.frosted}
                 />
             {/key}
         {:else}

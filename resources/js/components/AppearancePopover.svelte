@@ -1,5 +1,13 @@
 <script lang="ts">
-    import { PROJECT_COLORS, setBackdrop, setDim, setProjectColour } from '@/lib/appearance';
+    import {
+        PROJECT_COLORS,
+        setBackdrop,
+        setDim,
+        setFrosted,
+        setProjectColour,
+        setTransparency,
+        setTransparentBars,
+    } from '@/lib/appearance';
     import { BACKDROPS, backdropCss } from '@/lib/backdrop';
     import type { Project } from '@/types/workspace';
 
@@ -18,6 +26,8 @@
     // The Dim while its slider is dragged, before the server has the value; then the Project's own.
     let draggedDim = $state<number | null>(null);
     let shownDim = $derived(draggedDim ?? project.dim);
+    let draggedTransparency = $state<number | null>(null);
+    let shownTransparency = $derived(draggedTransparency ?? project.transparency);
 
     // A press outside closes it, as the old app's popover did; a press inside is left alone.
     function onPointerDown(event: PointerEvent) {
@@ -117,5 +127,72 @@
                 draggedDim = null;
             }}
         />
+    </section>
+
+    <section class="grid gap-1.5">
+        <div
+            class="flex items-center justify-between text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase"
+        >
+            <label for="transparency">Transparency</label>
+            <span class="font-normal tracking-normal text-foreground tabular-nums">{shownTransparency}%</span>
+        </div>
+        <input
+            id="transparency"
+            class="w-full accent-primary"
+            type="range"
+            min="0"
+            max="85"
+            step="5"
+            value={shownTransparency}
+            oninput={(event) => (draggedTransparency = Number(event.currentTarget.value))}
+            onchange={(event) => {
+                setTransparency(project.id, Number(event.currentTarget.value));
+                draggedTransparency = null;
+            }}
+        />
+        <button
+            type="button"
+            role="switch"
+            class="flex h-6 items-center justify-between text-[12px] text-foreground"
+            aria-checked={project.frosted}
+            onclick={() => setFrosted(project.id, !project.frosted)}
+        >
+            Frosted (blur)
+            <span
+                class="relative h-4 w-7 rounded-full transition-colors"
+                class:bg-primary={project.frosted}
+                class:bg-secondary={!project.frosted}
+            >
+                <span
+                    class="absolute top-0.5 size-3 rounded-full transition-[left]"
+                    class:left-3.5={project.frosted}
+                    class:left-0.5={!project.frosted}
+                    class:bg-primary-foreground={project.frosted}
+                    class:bg-muted-foreground={!project.frosted}
+                ></span>
+            </span>
+        </button>
+        <button
+            type="button"
+            role="switch"
+            class="flex h-6 items-center justify-between text-[12px] text-foreground"
+            aria-checked={project.transparentBars}
+            onclick={() => setTransparentBars(project.id, !project.transparentBars)}
+        >
+            Sidebar and bars too
+            <span
+                class="relative h-4 w-7 rounded-full transition-colors"
+                class:bg-primary={project.transparentBars}
+                class:bg-secondary={!project.transparentBars}
+            >
+                <span
+                    class="absolute top-0.5 size-3 rounded-full transition-[left]"
+                    class:left-3.5={project.transparentBars}
+                    class:left-0.5={!project.transparentBars}
+                    class:bg-primary-foreground={project.transparentBars}
+                    class:bg-muted-foreground={!project.transparentBars}
+                ></span>
+            </span>
+        </button>
     </section>
 </div>

@@ -16,6 +16,21 @@ export function setBackdrop(projectId: number, background: string) {
     router.patch(`/projects/${projectId}`, { background }, visit);
 }
 
+/** Sets how much of the Backdrop shows through the Windows, 0 to 85 percent. */
+export function setTransparency(projectId: number, transparency: number) {
+    router.patch(`/projects/${projectId}`, { transparency }, visit);
+}
+
+/** Sets whether the Windows blur what is behind them. */
+export function setFrosted(projectId: number, frosted: boolean) {
+    router.patch(`/projects/${projectId}`, { frosted }, visit);
+}
+
+/** Sets whether the sidebar and bars are transparent too, at the Windows' value. */
+export function setTransparentBars(projectId: number, transparentBars: boolean) {
+    router.patch(`/projects/${projectId}`, { transparentBars }, visit);
+}
+
 /** Sets how far the canvas colour covers the Backdrop, 0 to 85 percent. */
 export function setDim(projectId: number, dim: number) {
     router.patch(`/projects/${projectId}`, { dim }, visit);

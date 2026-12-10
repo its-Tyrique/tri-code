@@ -14,9 +14,11 @@
         openProjectId: number | null;
         onOpenProject: () => void;
         onOpenSettings: () => void;
+        /** The sidebar's inline style: its colour and blur at the bars' Transparency. */
+        style?: string;
     }
 
-    let { environments, openProjectId, onOpenProject, onOpenSettings }: Props = $props();
+    let { environments, openProjectId, onOpenProject, onOpenSettings, style }: Props = $props();
 
     // DESIGN.md: the open Project's row is its colour at 16% over `secondary`.
     function openBackground(project: Project): string | undefined {
@@ -140,7 +142,7 @@
 
 <svelte:window onclick={() => (menu = null)} onblur={() => (menu = null)} onkeydown={onWindowKeydown} />
 
-<aside class="flex w-55 shrink-0 flex-col border-r border-border bg-sidebar text-sidebar-foreground">
+<aside class="flex w-55 shrink-0 flex-col border-r border-border bg-sidebar text-sidebar-foreground" {style}>
     <div
         class="flex h-8.5 shrink-0 items-center px-3 text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase"
     >
