@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use app::config::commands::Command;
 use app::models::{Environment, Project, Window};
-use app::services::terminals::{Attachment, Event, Terminals, login_shell, project_shell};
+use app::services::execution::{self, login_shell};
+use app::services::terminals::{Attachment, Event, Terminals};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
@@ -604,7 +605,7 @@ async fn a_windows_command_prints_its_output_and_leaves_a_shell(app: Application
     };
 
     let mut terminal = terminals
-        .attach("greet", project_shell(&project, &local, &greet), 80, 24)
+        .attach("greet", execution::shell(&local, &project.path, &greet), 80, 24)
         .await?;
     let greeted = output_until(&mut terminal, "[greet exited, starting a shell]").await;
     // The shell's echo of the line typed can't contain the answer, only its output can.

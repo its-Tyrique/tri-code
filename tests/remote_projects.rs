@@ -7,8 +7,9 @@ use std::time::Duration;
 
 use app::config::commands::{self, Command};
 use app::models::{Environment, Project};
+use app::services::execution;
 use app::services::terminal_host;
-use app::services::terminals::{Attachment, Event, Terminals, project_shell};
+use app::services::terminals::{Attachment, Event, Terminals};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use support::{last_ssh_call, mark_unreachable, set_home, stub_ssh};
@@ -196,7 +197,7 @@ async fn a_remote_projects_terminal_is_ssh_into_its_folder(_app: Application) ->
     })
     .await?;
 
-    let shell = project_shell(&project, &remote, commands::SHELL);
+    let shell = execution::shell(&remote, &project.path, commands::SHELL);
 
     assert!(shell.program.ends_with("/ssh"), "{}", shell.program);
     assert_eq!(
@@ -225,7 +226,7 @@ async fn a_local_projects_terminal_is_a_login_shell_in_its_folder(_app: Applicat
     })
     .await?;
 
-    let shell = project_shell(&project, &local, commands::SHELL);
+    let shell = execution::shell(&local, &project.path, commands::SHELL);
 
     assert_eq!(shell.args, ["-l"]);
     assert_eq!(shell.cwd.as_deref(), Some("/tmp"));
@@ -244,7 +245,7 @@ async fn a_remote_command_runs_in_a_login_shell_in_its_folder_then_a_shell(_app:
     .await?;
     let claude = commands::find("claude").expect("claude is a Command");
 
-    let shell = project_shell(&project, &remote, claude);
+    let shell = execution::shell(&remote, &project.path, claude);
 
     assert_eq!(
         shell.args,
@@ -276,7 +277,7 @@ async fn a_local_command_runs_in_a_login_shell_in_its_folder_then_a_shell(_app: 
     .await?;
     let pi = commands::find("pi").expect("pi is a Command");
 
-    let shell = project_shell(&project, &local, pi);
+    let shell = execution::shell(&local, &project.path, pi);
 
     assert_eq!(shell.cwd.as_deref(), Some("/tmp"));
     assert_eq!(
@@ -307,7 +308,12 @@ async fn a_remote_projects_terminal_starts_in_its_folder(_app: Application) -> l
     let terminals = in_process_host();
 
     let mut terminal = terminals
-        .attach("remote", project_shell(&project, &remote, commands::SHELL), 80, 24)
+        .attach(
+            "remote",
+            execution::shell(&remote, &project.path, commands::SHELL),
+            80,
+            24,
+        )
         .await?;
     // The shell's echo of the line typed can't contain the answer, only its output can.
     terminal.write(b"echo \"cwd=$(pwd)=$((40+2))\"\r").await?;
@@ -352,7 +358,12 @@ async fn a_remote_command_prints_its_output_and_leaves_a_shell(_app: Application
     let terminals = in_process_host();
 
     let mut terminal = terminals
-        .attach("remote-command", project_shell(&project, &remote, &greet), 80, 24)
+        .attach(
+            "remote-command",
+            execution::shell(&remote, &project.path, &greet),
+            80,
+            24,
+        )
         .await?;
     let greeted = output_until(&mut terminal, "[greet exited, starting a shell]").await;
     terminal.write(b"echo \"cwd=$(pwd)=$((1+1))\"\r").await?;
@@ -394,4 +405,57 @@ fn in_process_host() -> Terminals {
 
     // Never launched: the host is already there.
     Terminals::new(info_file, PathBuf::from("/nonexistent"))
+}
+
+/// A real repository on `main` with one untracked file, standing in for one on the remote host.
+fn repository(name: &str) -> Folders {
+    let folders = Folders::new(name, &[]);
+    let initialised = std::process::Command::new("git")
+        .args(["init", "-q", "-b", "main"])
+        .current_dir(&folders.0)
+        .status()
+        .unwrap();
+    assert!(initialised.success());
+    folders
+}
+
+#[laravel::test(app = stub_ssh)]
+async fn a_remote_projects_git_status_is_read_over_ssh(app: Application) -> laravel::Result<()> {
+    let remote = ssh_environment("pi@git.lan").await?;
+    let repository = repository("git");
+    let project = create!(Project {
+        environment: &remote,
+        name: "repo",
+        path: repository.root(),
+    })
+    .await?;
+
+    app.get(format!("/projects/{}/git", project.id))
+        .await
+        .assert_ok()
+        .assert_json_path("branch", "main")
+        .assert_json_count_at("changes", 1)
+        .assert_json_path("changes.0.path", "notes.txt");
+    assert!(
+        last_ssh_call("pi@git.lan").contains("git -C"),
+        "git ran on the Environment"
+    );
+    Ok(())
+}
+
+#[laravel::test(app = stub_ssh)]
+async fn an_unreachable_remote_projects_git_status_says_why(app: Application) -> laravel::Result<()> {
+    let remote = ssh_environment("pi@gitdown.lan").await?;
+    mark_unreachable("pi@gitdown.lan");
+    let project = create!(Project {
+        environment: &remote,
+        name: "repo",
+        path: "/code/repo",
+    })
+    .await?;
+
+    app.get(format!("/projects/{}/git", project.id))
+        .await
+        .assert_unprocessable();
+    Ok(())
 }

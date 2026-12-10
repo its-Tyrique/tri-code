@@ -8,10 +8,6 @@ use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::{Mutex, mpsc};
 
-use crate::config::commands::Command;
-use crate::config::ssh::Ssh;
-use crate::models::{Environment, Project};
-use crate::services::commands;
 use crate::services::terminal_host::{self, FromHost, Info, KIND_BYTES, KIND_JSON, MAX_FRAME, Shell, ToHost};
 
 /// The app's way to the terminal host: attaches to terminals by key, starting the host first when
@@ -236,72 +232,4 @@ async fn read_frame(reader: &mut OwnedReadHalf) -> io::Result<(u8, Vec<u8>)> {
     reader.read_exact(&mut payload).await?;
 
     Ok((head[4], payload))
-}
-
-/// What a Project's Window runs: its Command in the user's login shell, in the Project's folder.
-///
-/// The login shell alone is `$SHELL -l` on Local, and on an ssh Environment
-/// `ssh -t -o ConnectTimeout=<n> <destination> 'cd -- <folder> && exec "$SHELL" -l'`. Any other
-/// Command runs as `$SHELL -l -c <script>` (on the host, after the same `cd`), where the script runs
-/// the command line and then becomes a login shell, so the Window is still a shell when the agent quits.
-pub fn project_shell(project: &Project, environment: &Environment, command: &Command) -> Shell {
-    let Some(destination) = &environment.destination else {
-        let mut shell = login_shell(Some(&project.path));
-        if !command.command.is_empty() {
-            let script = then_login_shell(command, &commands::quote(&shell.program));
-            shell.args = vec!["-l".into(), "-c".into(), script];
-        }
-        return shell;
-    };
-
-    let ssh = laravel::config().section::<Ssh>().clone();
-    let connect_timeout = Duration::from(ssh.connect_timeout).as_secs().max(1);
-    let remote_shell = if command.command.is_empty() {
-        r#"exec "$SHELL" -l"#.to_owned()
-    } else {
-        let script = then_login_shell(command, r#""$SHELL""#);
-        format!(r#"exec "$SHELL" -l -c {}"#, commands::quote(&script))
-    };
-    // Not BatchMode, unlike commands::run: this is a real terminal, so ssh may ask for a password
-    // or a host key there.
-    let args = vec![
-        "-t".to_owned(),
-        "-o".to_owned(),
-        format!("ConnectTimeout={connect_timeout}"),
-        destination.clone(),
-        format!("cd -- {} && {remote_shell}", commands::quote(&project.path)),
-    ];
-
-    Shell {
-        program: ssh.program,
-        args,
-        ..login_shell(None)
-    }
-}
-
-/// The command line, a note that it ended, then `shell` as a login shell in its place. The note
-/// leaves out the exit code: `$?` is a parse error in fish, which would stop the command running at all.
-fn then_login_shell(command: &Command, shell: &str) -> String {
-    format!(
-        r"{}; printf '\r\n\033[90m[%s exited, starting a shell]\033[0m\r\n' {}; exec {shell} -l",
-        command.command,
-        commands::quote(command.name),
-    )
-}
-
-/// The user's login shell, started in `cwd`, or in their home folder without one.
-pub fn login_shell(cwd: Option<&str>) -> Shell {
-    Shell {
-        program: std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into()),
-        args: vec!["-l".into()],
-        cwd: cwd
-            .map(str::to_owned)
-            .or_else(|| std::env::home_dir().map(|home| home.to_string_lossy().into_owned())),
-        env: std::env::vars()
-            .chain([
-                ("TERM".into(), "xterm-256color".into()),
-                ("COLORTERM".into(), "truecolor".into()),
-            ])
-            .collect(),
-    }
 }

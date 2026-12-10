@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use app::models::{Environment, Project, Window, WindowKind};
-use app::services::terminals::login_shell;
+use app::services::execution::login_shell;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 

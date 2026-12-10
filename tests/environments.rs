@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use app::models::Environment;
-use app::services::commands;
+use app::services::execution;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -215,7 +215,7 @@ async fn a_command_runs_on_local_directly(_app: Application) -> laravel::Result<
         .await?
         .expect("Local is created by the migration");
 
-    let result = commands::run(&local, &["sh", "-c", "echo out; echo err >&2; exit 3"], 5.seconds()).await?;
+    let result = execution::run(&local, &["sh", "-c", "echo out; echo err >&2; exit 3"], 5.seconds()).await?;
 
     assert_eq!(result.exit_code(), Some(3));
     assert_eq!(result.output(), "out\n");
@@ -233,7 +233,7 @@ async fn a_command_runs_over_ssh_with_its_arguments_intact(_app: Application) ->
     })
     .await?;
 
-    let result = commands::run(&remote, &["printf", "%s|", "it's here", "$HOME"], 5.seconds()).await?;
+    let result = execution::run(&remote, &["printf", "%s|", "it's here", "$HOME"], 5.seconds()).await?;
 
     assert!(result.successful());
     assert_eq!(result.output(), "it's here|$HOME|");
@@ -256,6 +256,42 @@ async fn local_is_never_tested_over_ssh(app: Application) -> laravel::Result<()>
         .await
         .assert_inertia()
         .equals("environments.0.problem", serde_json::Value::Null);
+
+    Ok(())
+}
+
+#[laravel::test(app = stub_ssh)]
+async fn an_ssh_failure_is_unreachable_not_the_programs_own_exit(_app: Application) -> laravel::Result<()> {
+    let remote = create!(Environment {
+        name: "Down",
+        destination: "pi@runfails.lan",
+        position: 1
+    })
+    .await?;
+    mark_unreachable("pi@runfails.lan", true);
+
+    let Err(execution::Unreachable(message)) = execution::run(&remote, &["true"], 5.seconds()).await else {
+        panic!("ssh's own failure is Unreachable");
+    };
+    assert!(message.contains("Connection refused"), "{message}");
+
+    mark_unreachable("pi@runfails.lan", false);
+    let result = execution::run(&remote, &["sh", "-c", "exit 3"], 5.seconds()).await?;
+    assert_eq!(result.exit_code(), Some(3));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_local_program_that_cannot_start_says_so(_app: Application) -> laravel::Result<()> {
+    let local = Environment::first_where(Environment::destination.is_null())
+        .await?
+        .expect("Local is created by the migration");
+
+    let Err(execution::Unreachable(message)) = execution::run(&local, &["/nonexistent/git"], 5.seconds()).await else {
+        panic!("a program that can't start is Unreachable");
+    };
+    assert!(message.starts_with("Couldn't run /nonexistent/git"), "{message}");
 
     Ok(())
 }

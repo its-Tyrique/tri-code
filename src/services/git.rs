@@ -1,9 +1,11 @@
-//! Reads a folder's git state by running git in it. Local folders only, for now.
+//! Reads a folder's git state by running git in it, on the folder's Environment.
 
-use std::io;
-use std::path::PathBuf;
+use std::time::Duration;
 
 use serde::Serialize;
+
+use crate::models::Environment;
+use crate::services::execution::{self, Unreachable};
 
 /// A folder's branch and its changed files, as `git status` reports them.
 #[derive(Debug, Serialize, PartialEq)]
@@ -47,27 +49,21 @@ pub fn parse(output: &str) -> GitStatus {
     GitStatus { branch, changes }
 }
 
-/// The folder's status. An error is git's own message, such as the folder not being a repository.
-pub async fn status(folder: PathBuf) -> Result<GitStatus, String> {
-    let output = tokio::task::spawn_blocking(move || {
-        std::process::Command::new("git")
-            .arg("-C")
-            .arg(&folder)
-            .args(["status", "--porcelain=v1", "-b"])
-            .output()
-    })
+/// The status of `folder` on `environment`. An error is git's own message, such as the folder not
+/// being a repository, or why the Environment couldn't run it.
+pub async fn status(environment: &Environment, folder: &str) -> Result<GitStatus, String> {
+    let result = execution::run(
+        environment,
+        &["git", "-C", folder, "status", "--porcelain=v1", "-b"],
+        Duration::from_secs(10),
+    )
     .await
-    .map_err(|error| error.to_string())?
-    .map_err(io_message)?;
+    .map_err(|Unreachable(message)| message)?;
 
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    if !result.successful() {
+        return Err(execution::failure_message(&result));
     }
-    Ok(parse(&String::from_utf8_lossy(&output.stdout)))
-}
-
-fn io_message(error: io::Error) -> String {
-    error.to_string()
+    Ok(parse(&result.output()))
 }
 
 #[cfg(test)]

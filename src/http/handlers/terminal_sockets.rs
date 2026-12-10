@@ -8,8 +8,9 @@ use serde::Deserialize;
 
 use crate::config::commands;
 use crate::models::{Environment, Project, Window};
+use crate::services::execution;
 use crate::services::terminal_host::Shell;
-use crate::services::terminals::{self, Attachment, Event, Terminals};
+use crate::services::terminals::{Attachment, Event, Terminals};
 
 #[laravel::query]
 pub struct Attach {
@@ -77,7 +78,7 @@ async fn window_shell(window: &Window) -> laravel::Result<Shell> {
         .and_then(commands::find)
         .unwrap_or(commands::SHELL);
 
-    Ok(terminals::project_shell(&project, &environment, command))
+    Ok(execution::shell(&environment, &project.path, command))
 }
 
 /// Closing the socket only detaches: the terminal goes on in the host until it exits.

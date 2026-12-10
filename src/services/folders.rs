@@ -1,14 +1,12 @@
 //! The folders in a path on an Environment, for the Open Project Dialog's Folder Picker.
 
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::config::ssh::Ssh;
 use crate::models::Environment;
-use crate::services::commands;
+use crate::services::execution::{self, Unreachable};
 
 /// One folder and the folders directly inside it.
 #[derive(Debug, Serialize)]
@@ -35,32 +33,16 @@ pub enum FolderError {
     NotAFolder(String),
     #[error("{0} can't be read.")]
     Unreadable(String),
-    /// ssh failed or timed out: the message says why, as the Environment's problem does.
+    /// The listing couldn't run, as over an ssh Environment that can't be reached: the message says
+    /// why, as the Environment's problem does.
     #[error("{0}")]
     Unreachable(String),
 }
 
 /// Resolves `path` on the Environment, or its home folder when there is none.
 pub async fn resolve(environment: &Environment, path: Option<&str>) -> Result<PathBuf, FolderError> {
-    if let Some(destination) = &environment.destination {
-        let listing = remote(environment, destination, path, RemoteMode::Resolve).await?;
-        return Ok(PathBuf::from(listing.path));
-    }
-
-    let wanted = expand_home(path.unwrap_or("~"));
-    let resolved = tokio::fs::canonicalize(&wanted)
-        .await
-        .map_err(|error| describe(&error, &wanted))?;
-
-    if !tokio::fs::metadata(&resolved)
-        .await
-        .map_err(|error| describe(&error, &resolved))?
-        .is_dir()
-    {
-        return Err(FolderError::NotAFolder(display(&resolved)));
-    }
-
-    Ok(resolved)
+    let listing = run_script(environment, path, Mode::Resolve).await?;
+    Ok(PathBuf::from(listing.path))
 }
 
 /// Lists the folders in `path` on the Environment, sorted by name; dot-folders only when `include_hidden`.
@@ -69,40 +51,7 @@ pub async fn list(
     path: Option<&str>,
     include_hidden: bool,
 ) -> Result<FolderListing, FolderError> {
-    if let Some(destination) = &environment.destination {
-        let mode = RemoteMode::List { include_hidden };
-        return remote(environment, destination, path, mode).await;
-    }
-
-    let resolved = resolve(environment, path).await?;
-    let mut entries = tokio::fs::read_dir(&resolved)
-        .await
-        .map_err(|error| describe(&error, &resolved))?;
-
-    let mut folders = Vec::new();
-    while let Some(entry) = entries
-        .next_entry()
-        .await
-        .map_err(|error| describe(&error, &resolved))?
-    {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') && !include_hidden {
-            continue;
-        }
-
-        // Follows symlinks, so a link to a folder is listed as one; an entry that can't be read is left out...
-        let is_folder = tokio::fs::metadata(entry.path())
-            .await
-            .is_ok_and(|metadata| metadata.is_dir());
-        if is_folder {
-            folders.push(Folder {
-                path: display(&entry.path()),
-                name,
-            });
-        }
-    }
-
-    Ok(listing_of(&resolved, folders))
+    run_script(environment, path, Mode::List { include_hidden }).await
 }
 
 fn listing_of(resolved: &Path, mut folders: Vec<Folder>) -> FolderListing {
@@ -120,15 +69,16 @@ fn listing_of(resolved: &Path, mut folders: Vec<Folder>) -> FolderListing {
     }
 }
 
-/// Resolves a path on an ssh Environment and lists the folders in it, in one remote command.
+/// Resolves a path on the Environment and lists the folders in it, in one command, the same script
+/// on Local as over ssh.
 ///
-/// Run as `sh -c <script> sh <path> <mode>`. `~` and relative paths are taken from the remote home
-/// folder; symlinks and `..` are resolved with `cd -P`. The remote login shell's rc files may print
+/// Run as `sh -c <script> sh <path> <mode>`. `~` and relative paths are taken from the home
+/// folder; symlinks and `..` are resolved with `cd -P`. Over ssh the remote login shell's rc files may print
 /// first, so the answer starts after a marker, then is NUL-separated: the path, then one name per
 /// folder inside it (none for `resolve`). A file name can't hold a NUL, so every name parses.
 /// The path is the resolved one on success, the expanded one with exit codes 3, 4 and 5: a missing
 /// path, a file, and an unreadable folder.
-const REMOTE_SCRIPT: &str = r#"
+const SCRIPT: &str = r#"
 path=$1
 case $path in
     "~") path=$HOME ;;
@@ -152,53 +102,45 @@ for name in * .*; do
 done
 exit 0
 "#;
-const REMOTE_MARKER: &str = "\0tri-code-folders\0";
+const MARKER: &str = "\0tri-code-folders\0";
 const EXIT_MISSING: i32 = 3;
 const EXIT_NOT_A_FOLDER: i32 = 4;
 const EXIT_UNREADABLE: i32 = 5;
 
 #[derive(Clone, Copy)]
-enum RemoteMode {
+enum Mode {
     Resolve,
     List { include_hidden: bool },
 }
 
-async fn remote(
-    environment: &Environment,
-    destination: &str,
-    path: Option<&str>,
-    mode: RemoteMode,
-) -> Result<FolderListing, FolderError> {
+async fn run_script(environment: &Environment, path: Option<&str>, mode: Mode) -> Result<FolderListing, FolderError> {
     let wanted = path.unwrap_or("~");
     let mode_argument = match mode {
-        RemoteMode::Resolve => "resolve",
-        RemoteMode::List { include_hidden: true } => "hidden",
-        RemoteMode::List { include_hidden: false } => "visible",
+        Mode::Resolve => "resolve",
+        Mode::List { include_hidden: true } => "hidden",
+        Mode::List { include_hidden: false } => "visible",
     };
-    // ssh gives up on its own after ConnectTimeout; this also bounds a host that answers and then hangs...
-    let connect_timeout = Duration::from(laravel::config().section::<Ssh>().connect_timeout);
-    let timeout = connect_timeout + Duration::from_secs(10);
 
-    let result = commands::run(
+    let result = execution::run(
         environment,
-        &["sh", "-c", REMOTE_SCRIPT, "sh", wanted, mode_argument],
-        timeout,
+        &["sh", "-c", SCRIPT, "sh", wanted, mode_argument],
+        Duration::from_secs(10),
     )
     .await
-    .map_err(|error| FolderError::Unreachable(commands::error_message(destination, &error)))?;
+    .map_err(|Unreachable(message)| FolderError::Unreachable(message))?;
 
     let output = result.output();
     let mut fields = output
-        .find(REMOTE_MARKER)
-        .map(|start| output[start + REMOTE_MARKER.len()..].split('\0'));
-    let remote_path = fields
+        .find(MARKER)
+        .map(|start| output[start + MARKER.len()..].split('\0'));
+    let answered_path = fields
         .as_mut()
         .and_then(Iterator::next)
         .map_or_else(|| wanted.to_owned(), str::to_owned);
 
     match (result.exit_code(), fields) {
         (Some(0), Some(names)) => {
-            let resolved = PathBuf::from(remote_path);
+            let resolved = PathBuf::from(answered_path);
             let folders = names
                 .filter(|name| !name.is_empty())
                 .map(|name| Folder {
@@ -209,29 +151,10 @@ async fn remote(
 
             Ok(listing_of(&resolved, folders))
         }
-        (Some(EXIT_MISSING), _) => Err(FolderError::Missing(remote_path)),
-        (Some(EXIT_NOT_A_FOLDER), _) => Err(FolderError::NotAFolder(remote_path)),
-        (Some(EXIT_UNREADABLE), _) => Err(FolderError::Unreadable(remote_path)),
-        _ => Err(FolderError::Unreachable(commands::failure_message(&result))),
-    }
-}
-
-fn expand_home(path: &str) -> PathBuf {
-    let home = std::env::home_dir().unwrap_or_else(|| PathBuf::from("/"));
-
-    match path.strip_prefix('~') {
-        Some("") => home,
-        Some(rest) if rest.starts_with('/') => home.join(rest.trim_start_matches('/')),
-        // A relative path is taken from the home folder, where the picker starts...
-        _ => home.join(path),
-    }
-}
-
-fn describe(error: &std::io::Error, path: &Path) -> FolderError {
-    match error.kind() {
-        ErrorKind::NotFound => FolderError::Missing(display(path)),
-        ErrorKind::NotADirectory => FolderError::NotAFolder(display(path)),
-        _ => FolderError::Unreadable(display(path)),
+        (Some(EXIT_MISSING), _) => Err(FolderError::Missing(answered_path)),
+        (Some(EXIT_NOT_A_FOLDER), _) => Err(FolderError::NotAFolder(answered_path)),
+        (Some(EXIT_UNREADABLE), _) => Err(FolderError::Unreadable(answered_path)),
+        _ => Err(FolderError::Unreachable(execution::failure_message(&result))),
     }
 }
 

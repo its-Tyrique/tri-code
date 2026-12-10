@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use app::models::{Environment, Project, Window};
-use app::services::terminals::{Attachment, Event, Terminals, login_shell};
+use app::services::execution::login_shell;
+use app::services::terminals::{Attachment, Event, Terminals};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 

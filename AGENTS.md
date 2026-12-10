@@ -24,7 +24,7 @@ The desktop binary (`src/bin/desktop.rs`) serves the app on a random loopback po
 - `src/events/` & `src/listeners/` — Application events and listeners.
 - `database/migrations/` — SQL migrations.
 - `src/desktop.rs` — The loopback server and its token guard; `src/bin/desktop.rs` — the Tauri entry point.
-- `src/services/` — Long-lived services. `terminal_host` is the background process that owns every PTY, so terminals outlive the app (the app's own executable run with `--terminal-host`); `terminals` is the app's client for it, attaching to a terminal by key.
+- `src/services/` — Long-lived services. `terminal_host` is the background process that owns every PTY, so terminals outlive the app (the app's own executable run with `--terminal-host`); `terminals` is the app's client for it, attaching to a terminal by key; `execution` runs a program, or starts a Window's shell, on an Environment, locally or over ssh, and is the only place that knows how ssh is reached.
 - `resources/js/pages/` — Inertia Svelte page components; `resources/js/components/` — shared Svelte components.
 - `tauri.conf.json`, `capabilities/`, `icons/` — Tauri configuration.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).

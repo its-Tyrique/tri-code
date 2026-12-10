@@ -1,0 +1,219 @@
+//! Runs things on an Environment: on this machine for Local, through ssh for the others.
+//!
+//! The one module that knows how an ssh Environment is reached (the ssh program, its options, the
+//! connect timeout and the quoting the remote shell needs), so the Folder Picker, the Git Window,
+//! the Connection test and a Window's Terminal all work on either kind of Environment.
+
+use std::io;
+use std::time::Duration;
+
+use laravel::model::update;
+use laravel::process::{Process, ProcessResult, ProcessTimedOut};
+use laravel::time::ExactDuration;
+
+use crate::config::commands::Command;
+use crate::config::ssh::Ssh;
+use crate::models::Environment;
+use crate::services::terminal_host::Shell;
+
+/// The program didn't run to an end: ssh couldn't reach the Environment, the run outlasted its
+/// time, or the program (ssh, or locally the program itself) couldn't be started. The message says
+/// which, in words fit for the Environment's problem or a picker's error.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct Unreachable(pub String);
+
+/// ssh's own exit code for a failure to connect or authenticate, as opposed to the remote program's.
+const SSH_FAILED: i32 = 255;
+
+/// Runs `command` (a program and its arguments) on `environment`, allowing it `work` to finish.
+///
+/// Locally the program runs directly, without a shell, for `work`. Over ssh it runs as
+/// `<ssh program> -o BatchMode=yes -o ConnectTimeout=<n> <destination> <command>`, with each
+/// argument quoted for the remote shell, so arguments arrive there exactly as given; it has the
+/// connect timeout on top of `work`. A non-zero exit of the program itself is `Ok`.
+pub async fn run(
+    environment: &Environment,
+    command: &[&str],
+    work: impl Into<ExactDuration>,
+) -> Result<ProcessResult, Unreachable> {
+    let work = Duration::from(work.into());
+    let (process, timeout) = match &environment.destination {
+        None => (Process::new(command), work),
+        Some(destination) => {
+            let ssh = ssh();
+            let timeout = Duration::from(ssh.connect_timeout) + work;
+            (Process::new(ssh_command(&ssh, destination, command)), timeout)
+        }
+    };
+
+    match process.timeout(timeout).run().await {
+        Ok(result) if environment.destination.is_some() && result.exit_code() == Some(SSH_FAILED) => {
+            Err(Unreachable(failure_message(&result)))
+        }
+        Ok(result) => Ok(result),
+        Err(error) => Err(Unreachable(error_message(environment, command, &error))),
+    }
+}
+
+/// What a Window runs: `command` in the user's login shell, in `folder` on `environment`.
+///
+/// The login shell alone is `$SHELL -l` on Local, and on an ssh Environment
+/// `ssh -t -o ConnectTimeout=<n> <destination> 'cd -- <folder> && exec "$SHELL" -l'`. Any other
+/// Command runs as `$SHELL -l -c <script>` (on the host, after the same `cd`), where the script runs
+/// the command line and then becomes a login shell, so the Window is still a shell when the agent quits.
+pub fn shell(environment: &Environment, folder: &str, command: &Command) -> Shell {
+    let Some(destination) = &environment.destination else {
+        let mut shell = login_shell(Some(folder));
+        if !command.command.is_empty() {
+            let script = then_login_shell(command, &quote(&shell.program));
+            shell.args = vec!["-l".into(), "-c".into(), script];
+        }
+        return shell;
+    };
+
+    let ssh = ssh();
+    let remote_shell = if command.command.is_empty() {
+        r#"exec "$SHELL" -l"#.to_owned()
+    } else {
+        let script = then_login_shell(command, r#""$SHELL""#);
+        format!(r#"exec "$SHELL" -l -c {}"#, quote(&script))
+    };
+    // Not BatchMode, unlike `run`: this is a real terminal, so ssh may ask for a password or a host key there.
+    let args = vec![
+        "-t".to_owned(),
+        "-o".to_owned(),
+        format!("ConnectTimeout={}", connect_timeout_seconds(&ssh)),
+        destination.clone(),
+        format!("cd -- {} && {remote_shell}", quote(folder)),
+    ];
+
+    Shell {
+        program: ssh.program,
+        args,
+        ..login_shell(None)
+    }
+}
+
+/// The user's login shell on this machine, started in `cwd`, or in their home folder without one.
+pub fn login_shell(cwd: Option<&str>) -> Shell {
+    Shell {
+        program: std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into()),
+        args: vec!["-l".into()],
+        cwd: cwd
+            .map(str::to_owned)
+            .or_else(|| std::env::home_dir().map(|home| home.to_string_lossy().into_owned())),
+        env: std::env::vars()
+            .chain([
+                ("TERM".into(), "xterm-256color".into()),
+                ("COLORTERM".into(), "truecolor".into()),
+            ])
+            .collect(),
+    }
+}
+
+/// Runs the Connection test on `environment` and keeps its result there.
+pub async fn check_connection(environment: &mut Environment) -> laravel::Result<()> {
+    let problem = connection_problem(environment).await;
+
+    update!(environment {
+        problem,
+        checked_at: laravel::now(),
+    })
+    .await
+}
+
+/// Why `environment` can't be reached, or `None` when it can. Local is never tested.
+pub async fn connection_problem(environment: &Environment) -> Option<String> {
+    environment.destination.as_ref()?;
+
+    // ssh gives up on its own after ConnectTimeout; the work time only catches a host that accepts and then hangs.
+    match run(environment, &["true"], Duration::from_secs(5)).await {
+        Ok(result) if result.successful() => None,
+        Ok(result) => Some(failure_message(&result)),
+        Err(Unreachable(message)) => Some(message),
+    }
+}
+
+/// Why a run ended badly, from its output: the last line of stderr, such as ssh's "Could not
+/// resolve hostname pi.lan", else its exit code.
+pub fn failure_message(result: &ProcessResult) -> String {
+    let error_output = result.error_output();
+    let last_line = error_output.lines().map(str::trim).rfind(|line| !line.is_empty());
+
+    match (last_line, result.exit_code()) {
+        (Some(line), _) => line.to_owned(),
+        (None, Some(code)) => format!("It exited with code {code}"),
+        (None, None) => "It was killed".to_owned(),
+    }
+}
+
+fn error_message(environment: &Environment, command: &[&str], error: &laravel::Error) -> String {
+    let program = match &environment.destination {
+        Some(_) => ssh().program,
+        None => command.first().copied().unwrap_or_default().to_owned(),
+    };
+    if let Some(timed_out) = error.downcast_ref::<ProcessTimedOut>() {
+        return match &environment.destination {
+            Some(destination) => format!("No answer from {destination} within {}", timed_out.timeout()),
+            None => format!("{program} gave no answer within {}", timed_out.timeout()),
+        };
+    }
+    if let Some(io_error) = error.downcast_ref::<io::Error>() {
+        return format!("Couldn't run {program}: {io_error}");
+    }
+
+    error.to_string()
+}
+
+fn ssh() -> Ssh {
+    laravel::config().section::<Ssh>().clone()
+}
+
+/// ssh takes whole seconds, and 0 would mean no timeout at all.
+fn connect_timeout_seconds(ssh: &Ssh) -> u64 {
+    Duration::from(ssh.connect_timeout).as_secs().max(1)
+}
+
+fn ssh_command(ssh: &Ssh, destination: &str, command: &[&str]) -> Vec<String> {
+    let remote_command = command
+        .iter()
+        .map(|argument| quote(argument))
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    vec![
+        ssh.program.clone(),
+        "-o".to_owned(),
+        "BatchMode=yes".to_owned(),
+        "-o".to_owned(),
+        format!("ConnectTimeout={}", connect_timeout_seconds(ssh)),
+        destination.to_owned(),
+        remote_command,
+    ]
+}
+
+/// The command line, a note that it ended, then `shell` as a login shell in its place. The note
+/// leaves out the exit code: `$?` is a parse error in fish, which would stop the command running at all.
+fn then_login_shell(command: &Command, shell: &str) -> String {
+    format!(
+        r"{}; printf '\r\n\033[90m[%s exited, starting a shell]\033[0m\r\n' {}; exec {shell} -l",
+        command.command,
+        quote(command.name),
+    )
+}
+
+/// ssh hands the remote command to the remote user's shell as one string, so each argument is
+/// quoted for it; a plain argument is left bare so the command line stays readable.
+fn quote(argument: &str) -> String {
+    let is_plain = !argument.is_empty()
+        && argument
+            .chars()
+            .all(|char| char.is_ascii_alphanumeric() || "_-./=:@%+,".contains(char));
+
+    if is_plain {
+        argument.to_owned()
+    } else {
+        format!("'{}'", argument.replace('\'', r"'\''"))
+    }
+}

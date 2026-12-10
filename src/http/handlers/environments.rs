@@ -4,7 +4,7 @@ use laravel::time::Timestamp;
 use laravel::validation::Sometimes;
 
 use crate::models::{Environment, Project, Window};
-use crate::services::commands;
+use crate::services::execution;
 use crate::services::terminals::Terminals;
 
 #[laravel::input]
@@ -45,7 +45,7 @@ pub async fn store(Valid(input): Valid<StoreEnvironment>) -> laravel::Result<Red
         position: last_position + 1,
     })
     .await?;
-    commands::check_connection(&mut environment).await?;
+    execution::check_connection(&mut environment).await?;
 
     Ok(Redirect::back())
 }

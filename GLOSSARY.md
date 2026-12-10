@@ -37,7 +37,7 @@ The font for the terminals, set in Settings' Fonts. Empty is the terminal's own 
 _Avoid_: Mono font, terminal font
 
 **Git Window**:
-A Window that shows its Project's branch and changed files, read from git in the Project's folder. One per Project: asking for another focuses the one there is. Read-only for now; stage, commit and push come next.
+A Window that shows its Project's branch and changed files, read from git in the Project's folder on its Environment, local or over ssh. One per Project: asking for another focuses the one there is. Read-only for now; stage, commit and push come next.
 _Avoid_: Source control panel, VCS view.
 
 **Status line**:

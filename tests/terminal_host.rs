@@ -3,8 +3,9 @@ use std::net::TcpStream;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use app::services::execution::login_shell;
 use app::services::terminal_host::{self, Shell, ToHost};
-use app::services::terminals::{Attachment, Event, Terminals, login_shell};
+use app::services::terminals::{Attachment, Event, Terminals};
 
 fn host() -> Terminals {
     app::testing::terminal_host()

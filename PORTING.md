@@ -24,7 +24,7 @@ Ordered so each module's dependencies come earlier.
 Status line: the branch chip and the version are in (DESIGN.md › The status line). The other items wait for their modules: the timer (issues), signals (agents), notifications and remote control (signals, phone), the update and feedback buttons, the flash message and the hold-key hints.
 
 2. [ ] **welcome, tour** (1100): first-run welcome and the Tour with its Sample Project. Needs Projects and appearance.
-3. [~] **git** (2626): partly done. The read-only Git Window is in (branch and changed files, local folders; #19). To do: stage, commit and push (#20), Folder of Repos (#21), then the PR and Draft parts of the old Git Window. Needs Projects.
+3. [~] **git** (2626): partly done. The read-only Git Window is in (branch and changed files, local or over ssh; #19, #23). To do: stage, commit and push (#20), Folder of Repos (#21), then the PR and Draft parts of the old Git Window. Needs Projects.
 4. [ ] **worktrees** (1300): Worktree, Folder Copy, Leftover, Favourite. Needs git.
 5. [ ] **editor** (1967): Editor Window, Go to File, Preview Tab, Grammar Catalog, File Index. Needs Windows.
 6. [ ] **issues** (2942): Issues Panel, Issue Source (GitHub and Local Issue), Issues File, State, Label, Comment. Needs Projects.
