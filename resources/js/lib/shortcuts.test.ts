@@ -105,3 +105,10 @@ describe('workspace keys', () => {
         expect(workspaceOf(altOne, 'goToWorkspace', true)).toBeUndefined();
     });
 });
+
+describe('newShell', () => {
+    test('on a Mac, Cmd+Enter opens a shell, as the old app did', () => {
+        const cmdEnter = keydown({ key: 'Enter', code: 'Enter', metaKey: true });
+        expect(matchesShortcut(cmdEnter, shortcutFor('newShell', true), true)).toBe(true);
+    });
+});

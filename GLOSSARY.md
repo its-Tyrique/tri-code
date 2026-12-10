@@ -24,6 +24,10 @@ _Avoid_: Layout, desktop, grid
 One tile on the Canvas, with its own Terminal (later also an editor, browser or issues panel). A Project's Windows live on one of its four workspaces, in tiling order: the first is the main Window, the rest stack beside it. The **focused Window** is the one focused last on its workspace, outlined in `primary`; closing it focuses the nearest Window before it, else the first. The **focus keys** (⌥⌘ arrows on a Mac, Alt+H/J/K/L elsewhere) focus the Window beside it that way; with none that way, nothing happens. Closing a Window ends its Terminal.
 _Avoid_: Pane, panel, tab
 
+**Settings**:
+The dialog from the sidebar's Settings (`Mod+,`): a page list and a page. Its Appearance page holds the Theme (Dark or Light) and the Gap between windows, which apply to every project.
+_Avoid_: Preferences, options
+
 **Terminal**:
 A shell or agent running in a PTY, owned by the Terminal Host and named by its Terminal Key.
 _Avoid_: Session, console, PTY (in UI text)
@@ -45,7 +49,7 @@ What a new Window runs: the login shell, or a program such as `claude` or `pi` r
 _Avoid_: Agent (in UI text), preset, profile
 
 **New Window Menu**:
-The menu under the top bar's `+` that offers the Commands; choosing one opens a Window running it. The new-window key (`Mod+T` on a Mac, `Alt+Enter` elsewhere) opens the shell without it.
+The menu under the top bar's `+` that offers the Commands; choosing one opens a Window running it. The new-window keys (`Mod+T` or `Mod+Enter` on a Mac, `Alt+Enter` elsewhere) open the shell without it.
 _Avoid_: Tab menu, launcher
 
 **Open Project Dialog**:

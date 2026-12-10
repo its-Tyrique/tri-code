@@ -3,9 +3,9 @@ use std::path::Path;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
-use laravel::validation::{Sometimes, invalid};
+use laravel::validation::{Field, RuleError, Sometimes, ValidationRule, invalid};
 
-use crate::models::project::COLORS;
+use crate::models::project::{BACKDROPS, COLORS};
 use crate::models::{Environment, Project, Window};
 use crate::services::folders;
 use crate::services::terminals::Terminals;
@@ -28,6 +28,26 @@ pub struct UpdateProject {
     /// The workspace the Canvas shows: switching is a visit.
     #[validate(min_value(0), max_value(3))]
     pub workspace: Sometimes<i64>,
+    /// Its colour: its avatar's, and the primary colour while it is open.
+    #[validate(regex(r"\A#[0-9A-Fa-f]{6}\z").message("The :attribute must be a colour like #7aa2f7."))]
+    pub color: Sometimes<String>,
+    #[validate(KnownBackdrop)]
+    pub background: Sometimes<String>,
+    /// Steps of 5 in the page; the server takes any whole percentage the page can send up to 85.
+    #[validate(min_value(0), max_value(85))]
+    pub dim: Sometimes<i64>,
+}
+
+/// One of the Backdrop presets, so a Project never stores a background the page can't draw.
+pub struct KnownBackdrop;
+
+impl ValidationRule for KnownBackdrop {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        match field.value.and_then(|value| value.as_str()) {
+            Some(id) if BACKDROPS.contains(&id) => Ok(()),
+            _ => Err(field.reject("The :attribute must be one of the Backdrops.")),
+        }
+    }
 }
 
 /// Adds the folder as a Project on its Environment and opens it; a folder that already is one is opened.

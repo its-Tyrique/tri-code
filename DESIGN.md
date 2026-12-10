@@ -44,7 +44,7 @@ Project colours: #7aa2f7, #f7768e, #9ece6a, #bb9af7, #7dcfff, #ff9e64, #f5a3d0, 
 
 - Sidebar 220px (a 48px rail collapsed); top bar 34px; status line 26px.
 - Sidebar: padding 4px 6px 8px. Project row: padding 4px, gap 8, radius 6, a 28px tile (radius 7, 16px icon). Environment header 20px.
-- Windows: 12px apart; radius 6, 1px `border`; focused, `primary` border plus a 1px `primary` ring. Title bar 28px, padding 0 4px 0 10px, its buttons 22px radius 4.
+- Windows: the Gap apart (12px by default, 0 to 64 in Settings); radius 6, 1px `border`; focused, `primary` border plus a 1px `primary` ring. Title bar 28px, padding 0 4px 0 10px, its buttons 22px radius 4.
 - Radii: 4 small buttons and inputs, 5–6 rows, 6 windows, 8 menus and popovers, 10 dialogs.
 - Icons: lucide, 14px, stroke 2, `currentColor`; 16px in project tiles.
 
@@ -73,6 +73,26 @@ Built ones come first: `ui/Modal.svelte` for every dialog, `ui/Button.svelte` (g
 - **Status dots**: 7px. Problems are written out under what they concern, in `warning`, with the fix beside them (Retry).
 - **Tooltips**: the native `title`.
 - **Scrollbars**: thumb `primary` 72% over `background`; the sidebar hides its scrollbar.
+
+## Backdrop
+
+What a Project's Windows sit on, drawn behind them on the Canvas (`components/Backdrop.svelte`, presets in `lib/backdrop.ts`). Taken from the old app's Appearance popover, the legacy look Waldo keeps; no variants were drawn for it.
+
+- **Presets**: None (the plain canvas), Aurora, Blueprint, Rings and Dusk, each drawn from the Project's colour; Dusk uses the theme's `--dusk-a…d`.
+- **Dim**: the canvas colour laid over the Backdrop, 0 to 85% in steps of 5. The default is 0.
+- **Accent**: the Project's colour, from eight swatches or a custom colour.
+- **The popover**: opened from a Project's right-click menu in the sidebar (Appearance…); a press outside or Escape closes it. A menu-sized popover: 256px wide, radius 8, `popover`, with uppercase section labels.
+
+Not yet: uploaded images, the Backdrop Effect, Transparency, and the Gap, which come with Settings.
+
+## Settings
+
+The Settings dialog (`components/SettingsDialog.svelte`), opened from the sidebar's Settings or `Mod+,`. The old app's dialog: a 880px box on `popover`, a page list of 216px on the left, the page on the right, its sections as uppercase labels over their controls. Appearance is the only page so far.
+
+- **Theme**: Dark (the default) or Light, from two segmented choices. Light is `:root[data-theme='light']` in `app.css`.
+- **Gap between windows**: a whole px from 0 to 64, default 12.
+
+Not yet: the other pages, and the Look's fonts and Style, which come with the rest of the Appearance page.
 
 ## Motion
 

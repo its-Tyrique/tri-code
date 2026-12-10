@@ -2,7 +2,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::models::project::WORKSPACES;
-use crate::models::{Environment, Project, Window};
+use crate::models::{Environment, Project, Settings, Window};
 
 pub async fn show() -> laravel::Result<Page> {
     let environments = Environment::query()
@@ -18,6 +18,7 @@ pub async fn show() -> laravel::Result<Page> {
         None => Vec::new(),
     };
     let focused_window_id = Window::focused(&windows).map(|window| window.id);
+    let settings = Settings::current().await?;
     // How many Windows each of the open Project's workspaces has, for its workspace buttons.
     let mut workspace_counts = Vec::new();
     for workspace in 0..WORKSPACES {
@@ -41,6 +42,7 @@ pub async fn show() -> laravel::Result<Page> {
             windows,
             focusedWindowId => focused_window_id,
             workspaceCounts => workspace_counts,
+            settings,
         },
     ))
 }

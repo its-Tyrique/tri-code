@@ -21,7 +21,10 @@ export interface KeyBinding {
  */
 export const keyTable = {
     openProject: { mac: 'Mod+O', other: 'Mod+O' },
+    settings: { mac: 'Mod+,', other: 'Mod+,' },
     newWindow: { mac: 'Mod+T', other: 'Alt+Enter' },
+    // The old app's New shell: the Hotkey Modifier and Enter. Opens the same shell as New Window.
+    newShell: { mac: 'Mod+Enter', other: 'Alt+Enter' },
     closeWindow: { mac: 'Mod+W', other: 'Alt+W' },
     // Focus moves as in a tiling window manager: ⌥⌘ arrows on a Mac, vim's H J K L elsewhere.
     focusLeft: { mac: 'Alt+Mod+ArrowLeft', other: 'Alt+H' },

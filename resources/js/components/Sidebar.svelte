@@ -1,10 +1,11 @@
 <script lang="ts">
     import { router } from '@inertiajs/svelte';
     import AddEnvironmentDialog from '@/components/AddEnvironmentDialog.svelte';
+    import AppearancePopover from '@/components/AppearancePopover.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
     import { shortcutFor } from '@/lib/shortcuts';
     import RemoveDialog from '@/components/RemoveDialog.svelte';
-    import { ChevronDown, FolderOpen, Pencil, Server, Settings, Trash2 } from '@lucide/svelte';
+    import { ChevronDown, FolderOpen, Palette, Pencil, Server, Settings, Trash2 } from '@lucide/svelte';
     import { inputClass } from '@/lib/ui';
     import type { Environment, Project } from '@/types/workspace';
 
@@ -12,9 +13,10 @@
         environments: Environment[];
         openProjectId: number | null;
         onOpenProject: () => void;
+        onOpenSettings: () => void;
     }
 
-    let { environments, openProjectId, onOpenProject }: Props = $props();
+    let { environments, openProjectId, onOpenProject, onOpenSettings }: Props = $props();
 
     // DESIGN.md: the open Project's row is its colour at 16% over `secondary`.
     function openBackground(project: Project): string | undefined {
@@ -70,6 +72,24 @@
 
     function onWindowKeydown(event: KeyboardEvent) {
         if (event.key === 'Escape') menu = null;
+    }
+
+    // The Project's appearance popover, by id so it reads the Project as the page last sent it.
+    let appearing = $state<{ projectId: number; x: number; y: number } | null>(null);
+    let appearingProject = $derived(
+        environments
+            .flatMap((environment) => environment.projects)
+            .find((project) => project.id === appearing?.projectId),
+    );
+
+    function startAppearing(project: Project, x: number, y: number) {
+        menu = null;
+        // Kept inside the window, as the menu is, so the popover's first controls show.
+        appearing = {
+            projectId: project.id,
+            x: Math.min(x, window.innerWidth - 280),
+            y: Math.min(y, window.innerHeight - 340),
+        };
     }
 
     function focusFirstItem(menuElement: HTMLElement) {
@@ -249,8 +269,10 @@
         </button>
         <button
             class="flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            onclick={onOpenSettings}
         >
             <Settings size={14} />Settings
+            <span class="ml-auto"><Shortcut keys={shortcutFor('settings')} /></span>
         </button>
     </div>
 
@@ -274,6 +296,15 @@
             >
                 <Pencil size={14} />Rename
             </button>
+            {#if target.kind === 'project'}
+                <button
+                    class="flex items-center gap-2 rounded-[5px] px-2 py-1.25 text-left text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground focus:bg-accent focus:text-foreground focus:outline-none"
+                    role="menuitem"
+                    onclick={() => startAppearing(target.project, menu?.x ?? 0, menu?.y ?? 0)}
+                >
+                    <Palette size={14} />Appearance…
+                </button>
+            {/if}
             {#if target.kind === 'project' || target.environment.destination !== null}
                 <div class="mx-0.5 my-1 h-px bg-border"></div>
                 <button
@@ -285,6 +316,15 @@
                 </button>
             {/if}
         </div>
+    {/if}
+
+    {#if appearing && appearingProject}
+        <AppearancePopover
+            project={appearingProject}
+            x={appearing.x}
+            y={appearing.y}
+            onClose={() => (appearing = null)}
+        />
     {/if}
 
     {#if removing}

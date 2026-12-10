@@ -39,6 +39,11 @@
     --ring: var(--primary);
     --scrim: rgb(8 9 11 / 0.6);
     --shadow: rgb(0 0 0 / 0.8);
+    /* The Dusk Backdrop preset's four colours, from the old app's dark theme. */
+    --dusk-a: #1b1533;
+    --dusk-b: #2c1a3c;
+    --dusk-c: #43202f;
+    --dusk-d: #16100f;
     color-scheme: dark;
 }
 
@@ -69,6 +74,10 @@
     --input: #d9dce3;
     --scrim: rgb(30 34 44 / 0.35);
     --shadow: rgb(30 34 44 / 0.22);
+    --dusk-a: #e6e1f6;
+    --dusk-b: #eedcef;
+    --dusk-c: #f6dfdc;
+    --dusk-d: #f3ece6;
     color-scheme: light;
 }
 

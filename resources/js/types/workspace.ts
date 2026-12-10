@@ -10,6 +10,10 @@ export interface Project {
     color: string;
     /** The workspace the Canvas shows, 0 to 3. */
     workspace: number;
+    /** The Backdrop behind its Windows: a preset id from `BACKDROPS`. */
+    background: string;
+    /** How far the canvas colour covers the Backdrop, 0 to 85 percent. */
+    dim: number;
 }
 
 /** One tile on the Canvas, with its own Terminal. */
@@ -37,6 +41,14 @@ export interface Environment {
     problem: string | null;
     checkedAt: string | null;
     projects: Project[];
+}
+
+/** The app's settings: the Theme and the Canvas's Gap. */
+export interface Settings {
+    /** `dark` or `light`. */
+    theme: string;
+    /** The px between Windows on the Canvas, 0 to 64. */
+    gap: number;
 }
 
 /** What a new Window can run, as the New Window menu offers it. */

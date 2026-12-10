@@ -22,6 +22,12 @@ pub struct Project {
     /// The workspace the Canvas shows, 0 to 3.
     #[default]
     pub workspace: i64,
+    /// The Backdrop behind its Windows: a preset from `BACKDROPS`.
+    #[default]
+    pub background: String,
+    /// How far the canvas colour covers the Backdrop, 0 to 85 percent.
+    #[default]
+    pub dim: i64,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     #[belongs_to]
@@ -30,6 +36,9 @@ pub struct Project {
 
 /// How many workspaces each Project has, numbered from 0.
 pub const WORKSPACES: i64 = 4;
+
+/// The Backdrop presets, as the old app had them. The page draws each one from the Project's colour.
+pub const BACKDROPS: [&str; 5] = ["none", "aurora", "blueprint", "rings", "dusk"];
 
 /// The old app's project colours, given out in turn.
 pub const COLORS: [&str; 8] = [

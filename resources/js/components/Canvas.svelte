@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Backdrop from '@/components/Backdrop.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
     import WindowFrame from '@/components/WindowFrame.svelte';
     import { neighbour, type Direction } from '@/lib/neighbour';
@@ -12,12 +13,17 @@
         focusedWindowId: number | null;
         /** The open Project's active workspace, 0 to 3. */
         workspace: number;
+        /** The open Project's Backdrop, its colour and its Dim. */
+        background: string;
+        accent: string;
+        dim: number;
+        /** The px between Windows, from the Settings. */
+        gap: number;
     }
 
-    let { windows, focusedWindowId, workspace }: Props = $props();
+    let { windows, focusedWindowId, workspace, background, accent, dim, gap }: Props = $props();
 
-    // DESIGN.md › Size and space: Windows 12px apart and in from the edges; the main one 0.55 wide.
-    const gap = 12;
+    // DESIGN.md › Size and space: Windows the Gap apart and in from the edges; the main one 0.55 wide.
     const ratio = 0.55;
 
     let width = $state(0);
@@ -51,6 +57,7 @@
 </script>
 
 <main class="relative min-h-0 grow overflow-hidden bg-canvas" {@attach measure}>
+    <Backdrop {background} {accent} {dim} />
     <!-- Keyed by id, so focusing or closing a Window never reattaches another's Terminal. -->
     {#each windows as window, index (window.id)}
         {#if rects[index]}

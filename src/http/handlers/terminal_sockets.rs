@@ -39,24 +39,29 @@ pub async fn show(
     }
 
     match upgrade {
-        Ok(upgrade) => upgrade.on_upgrade(async move |mut socket| {
-            let shell = match window_shell(&window).await {
-                Ok(shell) => shell,
-                Err(error) => {
-                    let _ = socket.send(Message::Text(format!("\r\n{error}\r\n").into())).await;
-                    return;
+        Ok(upgrade) => {
+            // Read here, while the request is in the application's scope: the socket runs on a task the
+            // database isn't in scope for, so a query made there panics.
+            let shell = window_shell(&window).await;
+            upgrade.on_upgrade(async move |mut socket| {
+                let shell = match shell {
+                    Ok(shell) => shell,
+                    Err(error) => {
+                        let _ = socket.send(Message::Text(format!("\r\n{error}\r\n").into())).await;
+                        return;
+                    }
+                };
+                match terminals
+                    .attach(&window.terminal_key(), shell, attach.cols, attach.rows)
+                    .await
+                {
+                    Ok(attachment) => relay(socket, attachment).await,
+                    Err(error) => {
+                        let _ = socket.send(Message::Text(format!("\r\n{error}\r\n").into())).await;
+                    }
                 }
-            };
-            match terminals
-                .attach(&window.terminal_key(), shell, attach.cols, attach.rows)
-                .await
-            {
-                Ok(attachment) => relay(socket, attachment).await,
-                Err(error) => {
-                    let _ = socket.send(Message::Text(format!("\r\n{error}\r\n").into())).await;
-                }
-            }
-        }),
+            })
+        }
         Err(rejection) => rejection.into_response(),
     }
 }

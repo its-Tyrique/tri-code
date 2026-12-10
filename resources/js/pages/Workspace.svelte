@@ -2,13 +2,15 @@
     import Canvas from '@/components/Canvas.svelte';
     import NewWindowMenu from '@/components/NewWindowMenu.svelte';
     import OpenProjectDialog from '@/components/OpenProjectDialog.svelte';
+    import SettingsDialog from '@/components/SettingsDialog.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
     import Sidebar from '@/components/Sidebar.svelte';
     import WorkspaceButtons from '@/components/WorkspaceButtons.svelte';
     import type { Direction } from '@/lib/neighbour';
     import { matchesShortcut, shortcutFor, workspaceOf, type KeyAction } from '@/lib/shortcuts';
+    import { applyTheme } from '@/lib/theme';
     import { closeWindow, focusWindow, goToWorkspace, openWindow, sendWindow } from '@/lib/windows';
-    import type { Command, Environment, Window } from '@/types/workspace';
+    import type { Command, Environment, Settings, Window } from '@/types/workspace';
 
     interface Props {
         name: string;
@@ -21,14 +23,17 @@
         workspaceCounts: number[];
         /** What the New Window menu offers. */
         commands: Command[];
+        settings: Settings;
     }
 
-    let { name, environments, openProjectId, windows, focusedWindowId, workspaceCounts, commands }: Props = $props();
+    let { name, environments, openProjectId, windows, focusedWindowId, workspaceCounts, commands, settings }: Props =
+        $props();
 
     let openProject = $derived(
         environments.flatMap((environment) => environment.projects).find((project) => project.id === openProjectId),
     );
     let isOpenProjectDialogOpen = $state(false);
+    let isSettingsOpen = $state(false);
     let canvas: ReturnType<typeof Canvas> | undefined = $state();
 
     const focusKeys: [KeyAction, Direction][] = [
@@ -37,6 +42,9 @@
         ['focusUp', 'up'],
         ['focusRight', 'right'],
     ];
+
+    // The Theme is the page's: the light colours hang off the root element.
+    $effect(() => applyTheme(settings.theme));
 
     // DESIGN.md: `primary` is the open Project's colour, everywhere in the app.
     $effect(() => {
@@ -54,7 +62,13 @@
 
         if (matchesShortcut(event, shortcutFor('openProject'))) {
             isOpenProjectDialogOpen = true;
-        } else if (isOnCanvas && openProject && matchesShortcut(event, shortcutFor('newWindow'))) {
+        } else if (matchesShortcut(event, shortcutFor('settings'))) {
+            isSettingsOpen = true;
+        } else if (
+            isOnCanvas &&
+            openProject &&
+            (matchesShortcut(event, shortcutFor('newWindow')) || matchesShortcut(event, shortcutFor('newShell')))
+        ) {
             openWindow(openProject.id);
         } else if (isOnCanvas && focusedWindowId !== null && matchesShortcut(event, shortcutFor('closeWindow'))) {
             closeWindow(focusedWindowId);
@@ -80,7 +94,12 @@
 </svelte:head>
 
 <div class="flex h-full">
-    <Sidebar {environments} {openProjectId} onOpenProject={() => (isOpenProjectDialogOpen = true)} />
+    <Sidebar
+        {environments}
+        {openProjectId}
+        onOpenProject={() => (isOpenProjectDialogOpen = true)}
+        onOpenSettings={() => (isSettingsOpen = true)}
+    />
     <div class="flex min-w-0 grow flex-col">
         <header
             class="flex h-8.5 shrink-0 items-center gap-2.5 border-b border-border bg-card pr-1.5 pl-3 text-xs text-muted-foreground"
@@ -97,7 +116,16 @@
         {#if openProject}
             <!-- A new Canvas per Project: switching detaches its Terminals and attaches the other's. -->
             {#key openProject.id}
-                <Canvas bind:this={canvas} {windows} {focusedWindowId} workspace={openProject.workspace} />
+                <Canvas
+                    bind:this={canvas}
+                    {windows}
+                    {focusedWindowId}
+                    workspace={openProject.workspace}
+                    background={openProject.background}
+                    accent={openProject.color}
+                    dim={openProject.dim}
+                    gap={settings.gap}
+                />
             {/key}
         {:else}
             <main class="grid min-h-0 grow place-items-center bg-canvas text-muted-foreground">
@@ -111,4 +139,8 @@
 
 {#if isOpenProjectDialogOpen}
     <OpenProjectDialog {environments} onClose={() => (isOpenProjectDialogOpen = false)} />
+{/if}
+
+{#if isSettingsOpen}
+    <SettingsDialog {settings} onClose={() => (isSettingsOpen = false)} />
 {/if}
