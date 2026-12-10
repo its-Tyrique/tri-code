@@ -18,6 +18,11 @@ export function setCodeFont(codeFont: string | null) {
     router.patch('/settings', { codeFont }, visit);
 }
 
+/** Collapses the sidebar to its rail of project chips, or opens it again. */
+export function setSidebarCollapsed(sidebarCollapsed: boolean) {
+    router.patch('/settings', { sidebarCollapsed }, visit);
+}
+
 /** Sets the px between Windows on the Canvas, 0 to 64. */
 export function setGap(gap: number) {
     router.patch('/settings', { gap }, visit);

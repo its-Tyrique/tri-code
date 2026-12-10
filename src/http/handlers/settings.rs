@@ -20,6 +20,9 @@ pub struct UpdateSettings {
     #[validate(max_length(80), regex(r#"\A[^"';{}\\<>\n\r\f]*\z"#).message("The :attribute is not a font name."))]
     #[serde(rename = "codeFont")]
     pub code_font: Sometimes<Option<String>>,
+    /// Sent as `sidebarCollapsed` by the page.
+    #[serde(rename = "sidebarCollapsed")]
+    pub sidebar_collapsed: Sometimes<bool>,
 }
 
 /// One of the Themes, so the app never stores a theme the page has no colours for.

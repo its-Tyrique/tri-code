@@ -120,3 +120,17 @@ async fn a_code_font_name_with_a_line_break_is_refused(app: Application) -> lara
     assert_eq!(Settings::current().await?.code_font, None);
     Ok(())
 }
+
+#[laravel::test]
+async fn the_sidebar_starts_open_and_its_collapse_is_saved(app: Application) -> laravel::Result<()> {
+    assert!(!Settings::current().await?.sidebar_collapsed);
+
+    app.patch("/settings")
+        .from("/")
+        .json(json!({ "sidebarCollapsed": true }))
+        .await
+        .assert_redirect_back_without_errors();
+
+    assert!(Settings::current().await?.sidebar_collapsed);
+    Ok(())
+}

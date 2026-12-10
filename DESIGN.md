@@ -42,7 +42,7 @@ Project colours: #7aa2f7, #f7768e, #9ece6a, #bb9af7, #7dcfff, #ff9e64, #f5a3d0, 
 
 ## Size and space
 
-- Sidebar 220px (a 48px rail collapsed); top bar 34px; status line 26px.
+- Sidebar 220px, or a 48px rail collapsed: a chip per Project, its first letter on the Project's colour, the open one ringed in `foreground`. Mod+B toggles it (Alt+B elsewhere), and so does the header button; the choice is kept in the settings. Top bar 34px; status line 26px.
 - Sidebar: padding 4px 6px 8px. Project row: padding 4px, gap 8, radius 6, a 28px tile (radius 7, 16px icon). Environment header 20px.
 - Windows: the Gap apart (12px by default, 0 to 64 in Settings); radius 6, 1px `border`; focused, `primary` border plus a 1px `primary` ring. Title bar 28px, padding 0 4px 0 10px, its buttons 22px radius 4.
 - Radii: 4 small buttons and inputs, 5–6 rows, 6 windows, 8 menus and popovers, 10 dialogs.

@@ -9,6 +9,7 @@
     import WorkspaceButtons from '@/components/WorkspaceButtons.svelte';
     import type { Direction } from '@/lib/neighbour';
     import { matchesShortcut, shortcutFor, workspaceOf, type KeyAction } from '@/lib/shortcuts';
+    import { setSidebarCollapsed } from '@/lib/settings';
     import { applyInterfaceFont, applyTheme } from '@/lib/theme';
     import { surfaceStyle } from '@/lib/transparency';
     import { closeWindow, focusWindow, goToWorkspace, openWindow, sendWindow } from '@/lib/windows';
@@ -71,6 +72,10 @@
         else document.documentElement.style.removeProperty('--primary');
     });
 
+    function toggleSidebar() {
+        setSidebarCollapsed(!settings.sidebarCollapsed);
+    }
+
     // Capture phase, so the shortcut reaches us before a focused Terminal types it...
     function onWindowKeydown(event: KeyboardEvent) {
         // ...but not from a dialog, where the Canvas's Windows are out of reach.
@@ -81,6 +86,8 @@
 
         if (matchesShortcut(event, shortcutFor('openProject'))) {
             isOpenProjectDialogOpen = true;
+        } else if (matchesShortcut(event, shortcutFor('sidebar'))) {
+            toggleSidebar();
         } else if (matchesShortcut(event, shortcutFor('settings'))) {
             isSettingsOpen = true;
         } else if (
@@ -119,6 +126,8 @@
         onOpenProject={() => (isOpenProjectDialogOpen = true)}
         onOpenSettings={() => (isSettingsOpen = true)}
         style={sidebarStyle}
+        collapsed={settings.sidebarCollapsed}
+        onToggle={toggleSidebar}
     />
     <div class="flex min-w-0 grow flex-col">
         <header

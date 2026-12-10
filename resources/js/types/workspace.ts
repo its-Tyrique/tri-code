@@ -61,6 +61,8 @@ export interface Settings {
     interfaceFont: string | null;
     /** The font for the terminals, or null for the default. */
     codeFont: string | null;
+    /** Whether the sidebar is a rail of project chips rather than the full list. */
+    sidebarCollapsed: boolean;
 }
 
 /** What a new Window can run, as the New Window menu offers it. */

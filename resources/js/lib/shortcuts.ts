@@ -22,6 +22,8 @@ export interface KeyBinding {
 export const keyTable = {
     openProject: { mac: 'Mod+O', other: 'Mod+O' },
     settings: { mac: 'Mod+,', other: 'Mod+,' },
+    // As VS Code has it: Mod+B on a Mac; elsewhere Alt, since Ctrl+B belongs to the shell.
+    sidebar: { mac: 'Mod+B', other: 'Alt+B' },
     newWindow: { mac: 'Mod+T', other: 'Alt+Enter' },
     // The old app's New shell: the Hotkey Modifier and Enter. Opens the same shell as New Window.
     newShell: { mac: 'Mod+Enter', other: 'Alt+Enter' },

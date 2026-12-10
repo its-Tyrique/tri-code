@@ -5,7 +5,17 @@
     import Shortcut from '@/components/Shortcut.svelte';
     import { shortcutFor } from '@/lib/shortcuts';
     import RemoveDialog from '@/components/RemoveDialog.svelte';
-    import { ChevronDown, FolderOpen, Palette, Pencil, Server, Settings, Trash2 } from '@lucide/svelte';
+    import {
+        ChevronDown,
+        FolderOpen,
+        Palette,
+        PanelLeftClose,
+        PanelLeftOpen,
+        Pencil,
+        Server,
+        Settings,
+        Trash2,
+    } from '@lucide/svelte';
     import { inputClass } from '@/lib/ui';
     import type { Environment, Project } from '@/types/workspace';
 
@@ -16,9 +26,14 @@
         onOpenSettings: () => void;
         /** The sidebar's inline style: its colour and blur at the bars' Transparency. */
         style?: string;
+        /** Whether the sidebar is a rail of project chips, and how to open or collapse it. */
+        collapsed: boolean;
+        onToggle: () => void;
     }
 
-    let { environments, openProjectId, onOpenProject, onOpenSettings, style }: Props = $props();
+    let { environments, openProjectId, onOpenProject, onOpenSettings, style, collapsed, onToggle }: Props = $props();
+
+    let allProjects = $derived(environments.flatMap((environment) => environment.projects));
 
     // DESIGN.md: the open Project's row is its colour at 16% over `secondary`.
     function openBackground(project: Project): string | undefined {
@@ -142,141 +157,180 @@
 
 <svelte:window onclick={() => (menu = null)} onblur={() => (menu = null)} onkeydown={onWindowKeydown} />
 
-<aside class="flex w-55 shrink-0 flex-col border-r border-border bg-sidebar text-sidebar-foreground" {style}>
+<aside
+    class="flex shrink-0 flex-col border-r border-border bg-sidebar text-sidebar-foreground {collapsed
+        ? 'w-12'
+        : 'w-55'}"
+    {style}
+>
     <div
-        class="flex h-8.5 shrink-0 items-center px-3 text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase"
+        class="flex h-8.5 shrink-0 items-center px-3 text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase {collapsed
+            ? 'justify-center px-0'
+            : ''}"
     >
-        Projects
+        {#if !collapsed}Projects{/if}
+        <button
+            class="ml-auto grid size-6 place-items-center rounded text-muted-foreground normal-case hover:bg-accent hover:text-foreground"
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!collapsed}
+            onclick={onToggle}
+        >
+            {#if collapsed}<PanelLeftOpen size={14} />{:else}<PanelLeftClose size={14} />{/if}
+        </button>
     </div>
 
-    <nav class="grow overflow-auto px-1.5 pt-1 pb-2 [scrollbar-width:none]" aria-label="Projects">
-        {#each environments as environment (environment.id)}
-            <section class="mt-3 first:mt-0">
-                {#if isTarget(renaming, 'environment', environment.id)}
-                    <div class="flex h-6 items-center px-1">
-                        <input
-                            class="{inputClass} h-5.5 w-full text-xs"
-                            bind:value={draftName}
-                            maxlength="255"
-                            aria-label="Environment name"
-                            onkeydown={onNameKeydown}
-                            onblur={saveName}
-                            use:selectAll
-                        />
-                    </div>
-                {:else}
+    {#if collapsed}
+        <nav class="grow overflow-auto py-1 [scrollbar-width:none]" aria-label="Projects">
+            <div class="grid justify-items-center gap-1.5">
+                {#each allProjects as project (project.id)}
                     <button
-                        class="group flex h-5 w-full items-center gap-1.5 rounded px-1 text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase hover:text-foreground"
-                        aria-expanded={!environment.collapsed}
-                        title={environment.destination ?? 'This machine'}
-                        onclick={() => toggle(environment)}
-                        oncontextmenu={(event) => showMenu(event, { kind: 'environment', environment })}
+                        class="grid size-7 place-items-center rounded-[7px] text-xs font-bold text-background"
+                        style:background={project.color}
+                        class:ring-1={project.id === openProjectId}
+                        class:ring-foreground={project.id === openProjectId}
+                        aria-label={project.name}
+                        aria-current={project.id === openProjectId ? 'true' : undefined}
+                        title={project.name}
+                        onclick={() => open(project)}
                     >
-                        <ChevronDown
-                            size={12}
-                            class="shrink-0 transition-transform duration-150 {environment.collapsed
-                                ? '-rotate-90'
-                                : ''}"
-                        />
-                        <span class="truncate">{environment.name}</span>
-                        <span
-                            class="size-1.75 shrink-0 rounded-full {environment.problem === null
-                                ? 'bg-success'
-                                : 'bg-destructive'}"
-                        ></span>
-                        {#if environment.destination}
-                            <span
-                                class="ml-auto truncate font-mono text-[10.5px] font-normal tracking-normal normal-case opacity-0 transition-opacity group-hover:opacity-100"
-                            >
-                                {environment.destination}
-                            </span>
-                        {/if}
+                        {project.name.charAt(0).toUpperCase()}
                     </button>
-                {/if}
-
-                {#if environment.problem !== null}
-                    <p class="mt-0.5 mb-1 pl-5.5 text-[11.5px] leading-[1.45] text-warning">
-                        {environment.problem} ·
+                {/each}
+            </div>
+        </nav>
+    {:else}
+        <nav class="grow overflow-auto px-1.5 pt-1 pb-2 [scrollbar-width:none]" aria-label="Projects">
+            {#each environments as environment (environment.id)}
+                <section class="mt-3 first:mt-0">
+                    {#if isTarget(renaming, 'environment', environment.id)}
+                        <div class="flex h-6 items-center px-1">
+                            <input
+                                class="{inputClass} h-5.5 w-full text-xs"
+                                bind:value={draftName}
+                                maxlength="255"
+                                aria-label="Environment name"
+                                onkeydown={onNameKeydown}
+                                onblur={saveName}
+                                use:selectAll
+                            />
+                        </div>
+                    {:else}
                         <button
-                            class="text-primary hover:underline disabled:opacity-60"
-                            disabled={retryingEnvironmentId === environment.id}
-                            onclick={() => retry(environment)}
+                            class="group flex h-5 w-full items-center gap-1.5 rounded px-1 text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase hover:text-foreground"
+                            aria-expanded={!environment.collapsed}
+                            title={environment.destination ?? 'This machine'}
+                            onclick={() => toggle(environment)}
+                            oncontextmenu={(event) => showMenu(event, { kind: 'environment', environment })}
                         >
-                            {retryingEnvironmentId === environment.id ? 'Retrying…' : 'Retry'}
-                        </button>
-                    </p>
-                {/if}
-
-                {#if !environment.collapsed}
-                    <div class="mt-0.5 grid gap-px">
-                        {#each environment.projects as project (project.id)}
-                            {#if isTarget(renaming, 'project', project.id)}
-                                <div class="flex items-center gap-2 rounded-md bg-secondary p-1">
-                                    <span
-                                        class="grid size-7 shrink-0 place-items-center rounded-[7px] text-xs font-bold text-background"
-                                        style:background={project.color}
-                                    >
-                                        {project.name.charAt(0).toUpperCase()}
-                                    </span>
-                                    <input
-                                        class="{inputClass} min-w-0 grow"
-                                        bind:value={draftName}
-                                        maxlength="255"
-                                        aria-label="Project name"
-                                        onkeydown={onNameKeydown}
-                                        onblur={saveName}
-                                        use:selectAll
-                                    />
-                                </div>
-                            {:else}
-                                <button
-                                    class="flex w-full items-center gap-2 rounded-md p-1 text-left transition-colors duration-100 hover:bg-accent aria-[current=true]:font-medium aria-[current=true]:text-foreground"
-                                    title={project.path}
-                                    aria-current={project.id === openProjectId}
-                                    style:background={openBackground(project)}
-                                    onclick={() => open(project)}
-                                    oncontextmenu={(event) => showMenu(event, { kind: 'project', project })}
+                            <ChevronDown
+                                size={12}
+                                class="shrink-0 transition-transform duration-150 {environment.collapsed
+                                    ? '-rotate-90'
+                                    : ''}"
+                            />
+                            <span class="truncate">{environment.name}</span>
+                            <span
+                                class="size-1.75 shrink-0 rounded-full {environment.problem === null
+                                    ? 'bg-success'
+                                    : 'bg-destructive'}"
+                            ></span>
+                            {#if environment.destination}
+                                <span
+                                    class="ml-auto truncate font-mono text-[10.5px] font-normal tracking-normal normal-case opacity-0 transition-opacity group-hover:opacity-100"
                                 >
-                                    <span
-                                        class="grid size-7 shrink-0 place-items-center rounded-[7px] text-xs font-bold text-background"
-                                        style:background={project.color}
-                                    >
-                                        {project.name.charAt(0).toUpperCase()}
-                                    </span>
-                                    <span class="min-w-0 grow truncate">{project.name}</span>
-                                </button>
+                                    {environment.destination}
+                                </span>
                             {/if}
-                        {:else}
-                            <p class="py-1 pl-5.5 text-xs text-muted-foreground">No projects yet</p>
-                        {/each}
-                    </div>
-                {/if}
-            </section>
-        {/each}
-    </nav>
+                        </button>
+                    {/if}
 
-    <div class="grid gap-px border-t border-border p-1.5">
-        <button
-            class="flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
-            onclick={onOpenProject}
-        >
-            <FolderOpen size={14} />Open project
-            <span class="ml-auto"><Shortcut keys={shortcutFor('openProject')} /></span>
-        </button>
-        <button
-            class="flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
-            onclick={() => (isAddingEnvironment = true)}
-        >
-            <Server size={14} />Add environment
-        </button>
-        <button
-            class="flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
-            onclick={onOpenSettings}
-        >
-            <Settings size={14} />Settings
-            <span class="ml-auto"><Shortcut keys={shortcutFor('settings')} /></span>
-        </button>
-    </div>
+                    {#if environment.problem !== null}
+                        <p class="mt-0.5 mb-1 pl-5.5 text-[11.5px] leading-[1.45] text-warning">
+                            {environment.problem} ·
+                            <button
+                                class="text-primary hover:underline disabled:opacity-60"
+                                disabled={retryingEnvironmentId === environment.id}
+                                onclick={() => retry(environment)}
+                            >
+                                {retryingEnvironmentId === environment.id ? 'Retrying…' : 'Retry'}
+                            </button>
+                        </p>
+                    {/if}
+
+                    {#if !environment.collapsed}
+                        <div class="mt-0.5 grid gap-px">
+                            {#each environment.projects as project (project.id)}
+                                {#if isTarget(renaming, 'project', project.id)}
+                                    <div class="flex items-center gap-2 rounded-md bg-secondary p-1">
+                                        <span
+                                            class="grid size-7 shrink-0 place-items-center rounded-[7px] text-xs font-bold text-background"
+                                            style:background={project.color}
+                                        >
+                                            {project.name.charAt(0).toUpperCase()}
+                                        </span>
+                                        <input
+                                            class="{inputClass} min-w-0 grow"
+                                            bind:value={draftName}
+                                            maxlength="255"
+                                            aria-label="Project name"
+                                            onkeydown={onNameKeydown}
+                                            onblur={saveName}
+                                            use:selectAll
+                                        />
+                                    </div>
+                                {:else}
+                                    <button
+                                        class="flex w-full items-center gap-2 rounded-md p-1 text-left transition-colors duration-100 hover:bg-accent aria-[current=true]:font-medium aria-[current=true]:text-foreground"
+                                        title={project.path}
+                                        aria-current={project.id === openProjectId}
+                                        style:background={openBackground(project)}
+                                        onclick={() => open(project)}
+                                        oncontextmenu={(event) => showMenu(event, { kind: 'project', project })}
+                                    >
+                                        <span
+                                            class="grid size-7 shrink-0 place-items-center rounded-[7px] text-xs font-bold text-background"
+                                            style:background={project.color}
+                                        >
+                                            {project.name.charAt(0).toUpperCase()}
+                                        </span>
+                                        <span class="min-w-0 grow truncate">{project.name}</span>
+                                    </button>
+                                {/if}
+                            {:else}
+                                <p class="py-1 pl-5.5 text-xs text-muted-foreground">No projects yet</p>
+                            {/each}
+                        </div>
+                    {/if}
+                </section>
+            {/each}
+        </nav>
+    {/if}
+
+    {#if !collapsed}
+        <div class="grid gap-px border-t border-border p-1.5">
+            <button
+                class="flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                onclick={onOpenProject}
+            >
+                <FolderOpen size={14} />Open project
+                <span class="ml-auto"><Shortcut keys={shortcutFor('openProject')} /></span>
+            </button>
+            <button
+                class="flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                onclick={() => (isAddingEnvironment = true)}
+            >
+                <Server size={14} />Add environment
+            </button>
+            <button
+                class="flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                onclick={onOpenSettings}
+            >
+                <Settings size={14} />Settings
+                <span class="ml-auto"><Shortcut keys={shortcutFor('settings')} /></span>
+            </button>
+        </div>
+    {/if}
 
     {#if isAddingEnvironment}
         <AddEnvironmentDialog onClose={() => (isAddingEnvironment = false)} />

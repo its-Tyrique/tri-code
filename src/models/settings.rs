@@ -21,6 +21,9 @@ pub struct Settings {
     pub interface_font: Option<String>,
     /// The font for the terminals and code, by name; `None` for the default.
     pub code_font: Option<String>,
+    /// Whether the sidebar is a rail of project chips rather than the full list.
+    #[default]
+    pub sidebar_collapsed: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
