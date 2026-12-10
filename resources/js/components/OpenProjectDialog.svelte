@@ -198,7 +198,7 @@
                     <span class="min-w-0 truncate">{folder.name}</span>
                     {#if folder.repository}
                         <span
-                            class="ml-auto shrink-0 rounded border border-border px-1 font-mono text-[10px] text-muted-foreground"
+                            class="ml-auto shrink-0 rounded border border-primary px-1 font-mono text-[10px] text-primary"
                             title="A git repository"
                         >
                             git

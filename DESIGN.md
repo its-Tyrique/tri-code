@@ -93,7 +93,7 @@ Not yet, with their modules: the timer, the agent signal counts, the notificatio
 
 ## The Open project folder list
 
-A folder that is a git repository (it holds a `.git`) carries a small `git` badge at the right of its row: mono 10px, `muted-foreground`, in a 1px `border` box. Other folders have none.
+A folder that is a git repository (it holds a `.git`) carries a small `git` badge at the right of its row: mono 10px, `primary` text in a 1px `primary` box, so it shows without a hover. Other folders have none.
 
 ## The Git Window
 
