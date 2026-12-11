@@ -2,8 +2,8 @@ use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::{Field, Rule, RuleError, Rules, Sometimes, ValidatesRequest, ValidationRule};
 
-use crate::models::Settings;
 use crate::models::settings::{GAP_MAX, THEMES};
+use crate::models::{Choice, Settings};
 
 #[laravel::input(fills = Settings)]
 pub struct UpdateSettings {
@@ -54,7 +54,7 @@ pub struct KnownTheme;
 impl ValidationRule for KnownTheme {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
         match field.value.and_then(|value| value.as_str()) {
-            Some(id) if THEMES.iter().any(|theme| theme.id == id) => Ok(()),
+            Some(id) if Choice::offers(&THEMES, id) => Ok(()),
             _ => Err(field.reject("The :attribute must be one of the Themes.")),
         }
     }

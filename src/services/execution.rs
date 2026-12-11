@@ -31,7 +31,9 @@ const SSH_FAILED: i32 = 255;
 /// Locally the program runs directly, without a shell, for `work`. Over ssh it runs as
 /// `<ssh program> -o BatchMode=yes -o ConnectTimeout=<n> <destination> <command>`, with each
 /// argument quoted for the remote shell, so arguments arrive there exactly as given; it has the
-/// connect timeout on top of `work`. A non-zero exit of the program itself is `Ok`.
+/// connect timeout on top of `work`. A non-zero exit of the program itself is `Ok`, except 255 over
+/// ssh: that is ssh's own code for failing to connect, and ssh can't tell it apart from a remote
+/// program that exits 255 itself, so both are `Unreachable`.
 pub async fn run(
     environment: &Environment,
     command: &[&str],
@@ -49,7 +51,7 @@ pub async fn run(
 
     match process.timeout(timeout).run().await {
         Ok(result) if environment.destination.is_some() && result.exit_code() == Some(SSH_FAILED) => {
-            Err(Unreachable(failure_message(&result)))
+            Err(Unreachable(failure_message(&result, "ssh")))
         }
         Ok(result) => Ok(result),
         Err(error) => Err(Unreachable(error_message(environment, command, &error))),
@@ -130,21 +132,21 @@ pub async fn connection_problem(environment: &Environment) -> Option<String> {
     // ssh gives up on its own after ConnectTimeout; the work time only catches a host that accepts and then hangs.
     match run(environment, &["true"], Duration::from_secs(5)).await {
         Ok(result) if result.successful() => None,
-        Ok(result) => Some(failure_message(&result)),
+        Ok(result) => Some(failure_message(&result, "ssh")),
         Err(Unreachable(message)) => Some(message),
     }
 }
 
-/// Why a run ended badly, from its output: the last line of stderr, such as ssh's "Could not
-/// resolve hostname pi.lan", else its exit code.
-pub fn failure_message(result: &ProcessResult) -> String {
+/// Why `program`'s run ended badly, from its output: the last line of stderr, such as ssh's "Could
+/// not resolve hostname pi.lan", else its exit code.
+pub fn failure_message(result: &ProcessResult, program: &str) -> String {
     let error_output = result.error_output();
     let last_line = error_output.lines().map(str::trim).rfind(|line| !line.is_empty());
 
     match (last_line, result.exit_code()) {
         (Some(line), _) => line.to_owned(),
-        (None, Some(code)) => format!("It exited with code {code}"),
-        (None, None) => "It was killed".to_owned(),
+        (None, Some(code)) => format!("{program} exited with code {code}"),
+        (None, None) => format!("{program} was killed"),
     }
 }
 

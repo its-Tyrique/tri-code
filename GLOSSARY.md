@@ -28,6 +28,10 @@ _Avoid_: Pane, panel, tab
 The dialog from the sidebar's Settings (`Mod+,`): a page list and a page. Its Appearance page holds the Theme (Dark or Light) and the Gap between windows, which apply to every project.
 _Avoid_: Preferences, options
 
+**Appearance**:
+How one Project looks, set from its sidebar menu's Appearance popover: its accent colour (its avatar's, and the app's primary colour while it is open), its **Backdrop** (a preset picture behind its Windows), the **Dim** over the Backdrop, the Windows' **Transparency** (optionally **Frosted**, blurring what shows through), and whether the sidebar and bars are transparent too. The options and their limits come from the server, as the `appearance` shared prop.
+_Avoid_: Theme (the app-wide Dark or Light, in Settings), style, skin
+
 **Interface font**:
 The font for the app's text, set in Settings' Fonts. Empty is the default stack; a font that isn't installed stays named and shows the default until it is.
 _Avoid_: UI font, system font

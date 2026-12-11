@@ -15,7 +15,6 @@
     const page = usePage<{ appearance: Appearance }>();
     // A font the server refused: the visit's validation errors, which the page carries until the next visit.
     const errors = $derived((page.props.errors ?? {}) as Record<string, string>);
-    // The Themes and the largest gap, as the server offers and holds them.
     let appearance = $derived(page.props.appearance);
 
     const labelClass =

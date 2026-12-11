@@ -6,10 +6,10 @@ use laravel::time::Timestamp;
 use laravel::validation::{Field, Rule, RuleError, Rules, Sometimes, ValidatesRequest, ValidationRule, invalid};
 
 use crate::models::project::{BACKDROPS, COLORS, PERCENT_MAX, WORKSPACES};
-use crate::models::{Environment, Project, Window};
+use crate::models::{Choice, Environment, Project, Window};
 use crate::services::folders;
 use crate::services::logos;
-use crate::services::terminals::Terminals;
+use crate::services::terminals::{self, Terminals};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -67,7 +67,7 @@ pub struct KnownBackdrop;
 impl ValidationRule for KnownBackdrop {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
         match field.value.and_then(|value| value.as_str()) {
-            Some(id) if BACKDROPS.iter().any(|backdrop| backdrop.id == id) => Ok(()),
+            Some(id) if Choice::offers(&BACKDROPS, id) => Ok(()),
             _ => Err(field.reject("The :attribute must be one of the Backdrops.")),
         }
     }
@@ -130,9 +130,7 @@ pub async fn update(mut project: Project, Valid(input): Valid<UpdateProject>) ->
 /// Project leaves none open, rather than falling back to the one opened before it.
 pub async fn destroy(project: Project, terminals: Inject<Terminals>) -> laravel::Result<Redirect> {
     let windows = Window::query().filter(Window::project_id.eq(project.id)).get().await?;
-    for key in windows.iter().filter_map(Window::terminal_key) {
-        terminals.kill(&key).await?;
-    }
+    terminals::end_terminals_of(&terminals, &windows).await?;
 
     let open_project = Project::query().scope(Project::opened_last).first().await?;
     if open_project.is_some_and(|open| open.id == project.id) {

@@ -25,6 +25,9 @@ if [ -e "$folder/unreachable/$destination" ]; then
     echo "ssh: connect to host $destination port 22: Connection refused" >&2
     exit 255
 fi
+if [ -e "$folder/chatty/$destination" ]; then
+    echo "Welcome to $destination"
+fi
 if [ -e "$folder/homes/$destination" ]; then
     HOME=$(cat "$folder/homes/$destination")
     export HOME
@@ -36,7 +39,7 @@ fn stub_folder() -> &'static PathBuf {
     static FOLDER: OnceLock<PathBuf> = OnceLock::new();
     FOLDER.get_or_init(|| {
         let folder = std::env::temp_dir().join(format!("tri-code-stub-ssh-{}", std::process::id()));
-        for child in ["calls", "unreachable", "homes"] {
+        for child in ["calls", "unreachable", "homes", "chatty"] {
             std::fs::create_dir_all(folder.join(child)).unwrap();
         }
         let program = folder.join("ssh");
@@ -56,6 +59,11 @@ pub fn stub_ssh() -> Application {
 
 pub fn mark_unreachable(destination: &str) {
     std::fs::write(stub_folder().join("unreachable").join(destination), "").unwrap();
+}
+
+/// Makes the destination greet every command on stdout first, as an rc file that echoes does.
+pub fn make_chatty(destination: &str) {
+    std::fs::write(stub_folder().join("chatty").join(destination), "").unwrap();
 }
 
 /// Makes `home` the destination's home folder, where `~` and relative paths start.

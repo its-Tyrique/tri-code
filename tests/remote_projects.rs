@@ -12,7 +12,7 @@ use app::services::terminal_host;
 use app::services::terminals::{Attachment, Event, Terminals};
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use support::{last_ssh_call, mark_unreachable, set_home, stub_ssh};
+use support::{last_ssh_call, make_chatty, mark_unreachable, set_home, stub_ssh};
 
 /// A folder tree under the system temp folder, standing in for the remote host's; removed when dropped.
 struct Folders(PathBuf);
@@ -457,5 +457,26 @@ async fn an_unreachable_remote_projects_git_status_says_why(app: Application) ->
     app.get(format!("/projects/{}/git", project.id))
         .await
         .assert_unprocessable();
+    Ok(())
+}
+
+#[laravel::test(app = stub_ssh)]
+async fn what_a_remote_rc_file_prints_is_not_a_changed_file(app: Application) -> laravel::Result<()> {
+    let remote = ssh_environment("pi@chatty.lan").await?;
+    make_chatty("pi@chatty.lan");
+    let repository = repository("chatty-git");
+    let project = create!(Project {
+        environment: &remote,
+        name: "repo",
+        path: repository.root(),
+    })
+    .await?;
+
+    app.get(format!("/projects/{}/git", project.id))
+        .await
+        .assert_ok()
+        .assert_json_path("branch", "main")
+        .assert_json_count_at("changes", 1)
+        .assert_json_path("changes.0.path", "notes.txt");
     Ok(())
 }

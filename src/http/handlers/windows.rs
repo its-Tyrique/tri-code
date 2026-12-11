@@ -5,7 +5,7 @@ use laravel::validation::{Field, Rule, RuleError, Rules, Sometimes, ValidatesReq
 use crate::config::commands;
 use crate::models::project::WORKSPACES;
 use crate::models::{Project, Window, WindowKind};
-use crate::services::terminals::Terminals;
+use crate::services::terminals::{self, Terminals};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -112,9 +112,7 @@ pub async fn update(mut window: Window, Valid(input): Valid<UpdateWindow>) -> la
 /// Closes the Window and ends its Terminal, if it has one. When it was focused, focus falls to the nearest Window
 /// before it on its workspace, else the first.
 pub async fn destroy(window: Window, terminals: Inject<Terminals>) -> laravel::Result<Redirect> {
-    if let Some(key) = window.terminal_key() {
-        terminals.kill(&key).await?;
-    }
+    terminals::end_terminals_of(&terminals, std::slice::from_ref(&window)).await?;
 
     let windows = Window::on_workspace(window.project_id, window.workspace).await?;
     let window_id = window.id;

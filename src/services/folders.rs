@@ -175,7 +175,10 @@ async fn run_script(environment: &Environment, path: Option<&str>, mode: Mode) -
         (Some(EXIT_MISSING), _) => Err(FolderError::Missing(answered_path)),
         (Some(EXIT_NOT_A_FOLDER), _) => Err(FolderError::NotAFolder(answered_path)),
         (Some(EXIT_UNREADABLE), _) => Err(FolderError::Unreadable(answered_path)),
-        _ => Err(FolderError::Unreachable(execution::failure_message(&result))),
+        _ => Err(FolderError::Unreachable(execution::failure_message(
+            &result,
+            "The folder listing",
+        ))),
     }
 }
 

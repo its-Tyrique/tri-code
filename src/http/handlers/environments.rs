@@ -5,7 +5,7 @@ use laravel::validation::Sometimes;
 
 use crate::models::{Environment, Project, Window};
 use crate::services::execution;
-use crate::services::terminals::Terminals;
+use crate::services::terminals::{self, Terminals};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -68,9 +68,7 @@ pub async fn destroy(environment: Environment, terminals: Inject<Terminals>) -> 
         .filter(Window::project_id.is_in(projects.iter().map(|project| project.id)))
         .get()
         .await?;
-    for key in windows.iter().filter_map(Window::terminal_key) {
-        terminals.kill(&key).await?;
-    }
+    terminals::end_terminals_of(&terminals, &windows).await?;
 
     let open_project = Project::query().scope(Project::opened_last).first().await?;
     if open_project.is_some_and(|open| open.environment_id == environment.id) {
