@@ -3,6 +3,7 @@
     import { Terminal as XTerm } from '@xterm/xterm';
     import { FitAddon } from '@xterm/addon-fit';
     import { WebglAddon } from '@xterm/addon-webgl';
+    import { isClosing } from '@/lib/closing';
     import { TERMINAL_FONT, fontStack } from '@/lib/theme';
     import '@xterm/xterm/css/xterm.css';
 
@@ -73,7 +74,10 @@
         socket.onmessage = (event) => {
             xterm.write(typeof event.data === 'string' ? event.data : new Uint8Array(event.data));
         };
-        socket.onclose = () => xterm.write('\r\n\x1b[2m[process exited]\x1b[0m\r\n');
+        // A Window the user closes ends its shell on purpose: nothing is written into it.
+        socket.onclose = () => {
+            if (!isClosing(windowId)) xterm.write('\r\n\x1b[2m[process exited]\x1b[0m\r\n');
+        };
 
         const input = xterm.onData((data) => isOpen() && socket.send(encoder.encode(data)));
         const resize = xterm.onResize(sendSize);

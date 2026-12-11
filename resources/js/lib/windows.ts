@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/svelte';
+import { markClosing, unmarkClosing } from '@/lib/closing';
 
 // The server owns the Canvas: each change is a visit, and the page keeps its Terminals across it.
 const visit = { preserveScroll: true, preserveState: true };
@@ -27,7 +28,11 @@ export function openGitWindow(projectId: number) {
     router.post(`/projects/${projectId}/windows`, { kind: 'git' }, visit);
 }
 
-/** Closes the Window, ending its Terminal. */
+/** Closes the Window, ending its Terminal. Its Terminal then says nothing: the Window is simply gone. */
 export function closeWindow(windowId: number) {
-    router.delete(`/windows/${windowId}`, visit);
+    markClosing(windowId);
+    router.delete(`/windows/${windowId}`, {
+        ...visit,
+        onError: () => unmarkClosing(windowId),
+    });
 }
