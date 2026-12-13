@@ -7,8 +7,9 @@
     import Sidebar from '@/components/Sidebar.svelte';
     import StatusLine from '@/components/StatusLine.svelte';
     import WorkspaceButtons from '@/components/WorkspaceButtons.svelte';
-    import AgentNotice from '@/components/AgentNotice.svelte';
+    import AgentDot from '@/components/AgentDot.svelte';
     import { isFor, watchPageEvents, type Notice } from '@/lib/pageEvents';
+    import { Toaster, toast } from 'svelte-sonner';
     import { markClosing } from '@/lib/closing';
     import type { Direction } from '@/lib/neighbour';
     import { matchesShortcut, shortcutFor, workspaceOf, type KeyAction } from '@/lib/shortcuts';
@@ -76,21 +77,28 @@
         else document.documentElement.style.removeProperty('--primary');
     });
 
-    let notice = $state<Notice | null>(null);
-    let noticeProjectId = $derived(notice?.projectId);
-    // Named on the toast only when it isn't the open Project.
-    let noticeProject = $derived(
-        noticeProjectId === openProjectId
-            ? undefined
-            : environments
-                  .flatMap((environment) => environment.projects)
-                  .find((project) => project.id === noticeProjectId),
-    );
+    // DESIGN.md › Parts › Toasts: the message, then which Window said it (and its Project, when that isn't
+    // the open one); Show focuses that Window when it is on the Canvas.
+    function showNotice(notice: Notice) {
+        const project =
+            notice.projectId === openProjectId
+                ? undefined
+                : environments
+                      .flatMap((environment) => environment.projects)
+                      .find((project) => project.id === notice.projectId);
+        const isOnCanvas = windows.some((window) => window.id === notice.windowId);
+        toast(notice.message, {
+            description: project ? `${notice.from} in ${project.name}` : notice.from,
+            icon: AgentDot,
+            duration: 8000,
+            action: isOnCanvas ? { label: 'Show', onClick: () => focusWindow(notice.windowId) } : undefined,
+        });
+    }
 
     // An agent changes the Canvas from the server, or asks for the user: the page hears it (ADR 0004).
     $effect(() =>
         watchPageEvents((event) => {
-            if (event.type === 'notice') notice = event;
+            if (event.type === 'notice') showNotice(event);
             else if (event.closing !== undefined) markClosing(event.closing);
             else if (isFor(event, openProjectId))
                 router.reload({ only: ['windows', 'focusedWindowId', 'workspaceCounts'] });
@@ -154,7 +162,7 @@
         collapsed={settings.sidebarCollapsed}
         onToggle={toggleSidebar}
     />
-    <div class="relative flex min-w-0 grow flex-col">
+    <div class="flex min-w-0 grow flex-col">
         <header
             class="flex h-8.5 shrink-0 items-center gap-2.5 border-b border-border bg-card pr-1.5 pl-3 text-xs text-muted-foreground"
             style={headerStyle}
@@ -193,18 +201,6 @@
             </main>
         {/if}
         <StatusLine projectId={openProjectId} {version} />
-        {#if notice}
-            <AgentNotice
-                {notice}
-                projectName={noticeProject?.name}
-                canShow={windows.some((window) => window.id === notice?.windowId)}
-                onShow={() => {
-                    if (notice) focusWindow(notice.windowId);
-                    notice = null;
-                }}
-                onDismiss={() => (notice = null)}
-            />
-        {/if}
     </div>
 </div>
 
@@ -215,3 +211,17 @@
 {#if isSettingsOpen}
     <SettingsDialog {settings} onClose={() => (isSettingsOpen = false)} />
 {/if}
+
+<Toaster
+    position="bottom-center"
+    offset={{ bottom: 40 }}
+    theme={settings.theme === 'light' ? 'light' : 'dark'}
+    closeButton
+    toastOptions={{
+        classes: {
+            title: 'font-medium',
+            description: '!text-muted-foreground',
+            actionButton: '!bg-transparent !text-primary hover:!bg-accent',
+        },
+    }}
+/>

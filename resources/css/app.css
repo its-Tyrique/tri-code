@@ -170,30 +170,22 @@ body,
     transform-origin: top left;
 }
 
-/* A toast rises 6px as a dialog does, from where it sits centred at the bottom. */
-@keyframes toast-rise {
-    from {
-        opacity: 0;
-        translate: 0 6px;
-    }
-}
-
-.toast-rise {
-    animation: toast-rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
 @media (prefers-reduced-motion: reduce) {
     .modal-rise,
-    .menu-fade,
-    .toast-rise {
-        animation-name: fade-only;
+    .menu-fade {
+        animation-name: none;
     }
 }
 
-@keyframes fade-only {
-    from {
-        opacity: 0;
-    }
+/* DESIGN.md › Parts › Toasts: svelte-sonner drawn with the app's tokens. */
+:root [data-sonner-toaster][data-sonner-theme] {
+    --normal-bg: var(--secondary);
+    --normal-bg-hover: var(--accent);
+    --normal-border: var(--border);
+    --normal-border-hover: var(--border);
+    --normal-text: var(--foreground);
+    --border-radius: 6px;
+    font-family: inherit;
 }
 
 /* Tiling moves and resizes Windows; a new Window only fades, so its Terminal's fit isn't disturbed. */
