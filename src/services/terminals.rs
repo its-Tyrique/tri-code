@@ -201,22 +201,20 @@ impl Terminals {
         let Ok((stream, info)) = connected else {
             return Ok(false);
         };
-        let (mut reader, mut writer) = stream.into_split();
         let write = ToHost::Write {
             token: info.token,
             protocol: terminal_host::PROTOCOL,
             key: key.to_owned(),
         };
-        writer.write_all(&terminal_host::json_frame(&write)).await?;
-        writer.write_all(&terminal_host::frame(KIND_BYTES, input)).await?;
 
-        match read_frame(&mut reader).await {
+        match exchange_write(stream, &write, input).await {
             Ok((KIND_JSON, payload)) => match serde_json::from_slice(&payload)? {
                 FromHost::Written { running } => Ok(running),
                 FromHost::Refused { reason } => Err(io::Error::other(reason)),
                 _ => Err(io::Error::other("the terminal host answered out of turn")),
             },
-            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Err(older_host()),
+            // A host from before Write hangs up on it, with or without reading the input...
+            Err(error) if is_hang_up(&error) => Err(older_host()),
             Ok(_) => Err(io::Error::other("the terminal host did not answer")),
             Err(error) => Err(error),
         }
@@ -251,6 +249,21 @@ impl Terminals {
 
         Ok((stream, info))
     }
+}
+
+/// Sends a `Write` and its input, and reads the host's answer.
+async fn exchange_write(stream: TcpStream, write: &ToHost, input: &[u8]) -> io::Result<(u8, Vec<u8>)> {
+    let (mut reader, mut writer) = stream.into_split();
+    writer.write_all(&terminal_host::json_frame(write)).await?;
+    writer.write_all(&terminal_host::frame(KIND_BYTES, input)).await?;
+    read_frame(&mut reader).await
+}
+
+fn is_hang_up(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::UnexpectedEof | io::ErrorKind::ConnectionReset | io::ErrorKind::BrokenPipe
+    )
 }
 
 /// What a host from before a request answers it with: it closes the connection without a word.
