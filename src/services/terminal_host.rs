@@ -83,6 +83,13 @@ pub enum ToHost {
         protocol: u32,
         key: String,
     },
+    /// The first frame of a connection that only types into the terminal at `key`: the input follows as
+    /// one bytes frame. Never starts a terminal, and leaves its viewer attached at its size.
+    Write {
+        token: String,
+        protocol: u32,
+        key: String,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
@@ -106,6 +113,10 @@ pub enum FromHost {
     /// `written` counts every byte the terminal ever printed, so a reader can tell what is new since an
     /// earlier snapshot even after the recent output has moved on. Not running: no bytes follow.
     /// `rows` and `cols` are the terminal's size, so a reader can lay the output out as its screen did.
+    /// Whether a terminal ran at the key to take the input.
+    Written {
+        running: bool,
+    },
     Snapshot {
         running: bool,
         written: u64,
@@ -287,6 +298,24 @@ fn handle(host: &Shared, stream: TcpStream, token: &str) -> io::Result<()> {
             return Ok(());
         }
         return snapshot(host, &key, &mut writer);
+    }
+    if let Some(ToHost::Write {
+        token: given,
+        protocol,
+        key,
+    }) = first
+    {
+        if !admitted(&given, protocol, token, &mut writer)? {
+            return Ok(());
+        }
+        let (KIND_BYTES, input) = read_frame(&mut reader)? else {
+            return Ok(());
+        };
+        let running = lock(host)
+            .sessions
+            .get(&key)
+            .is_some_and(|session| session.input.send(input).is_ok());
+        return writer.write_all(&json_frame(&FromHost::Written { running }));
     }
     let Some(ToHost::Attach {
         token: given,

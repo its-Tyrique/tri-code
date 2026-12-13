@@ -1,4 +1,5 @@
 pub mod agent_listener;
+pub mod canvas_changes;
 pub mod execution;
 pub mod folders;
 pub mod git;

@@ -7,12 +7,15 @@
     import Sidebar from '@/components/Sidebar.svelte';
     import StatusLine from '@/components/StatusLine.svelte';
     import WorkspaceButtons from '@/components/WorkspaceButtons.svelte';
+    import { isFor, watchCanvasChanges } from '@/lib/canvasChanges';
+    import { markClosing } from '@/lib/closing';
     import type { Direction } from '@/lib/neighbour';
     import { matchesShortcut, shortcutFor, workspaceOf, type KeyAction } from '@/lib/shortcuts';
     import { setSidebarCollapsed } from '@/lib/settings';
     import { applyInterfaceFont, applyTheme } from '@/lib/theme';
     import { surfaceStyle } from '@/lib/transparency';
     import { closeWindow, focusWindow, goToWorkspace, openWindow, sendWindow } from '@/lib/windows';
+    import { router } from '@inertiajs/svelte';
     import type { Command, Environment, Settings, Window } from '@/types/workspace';
 
     interface Props {
@@ -71,6 +74,15 @@
         if (openProject) document.documentElement.style.setProperty('--primary', openProject.color);
         else document.documentElement.style.removeProperty('--primary');
     });
+
+    // An agent changes the Canvas from the server: the page hears it and reloads the Windows (ADR 0004).
+    $effect(() =>
+        watchCanvasChanges((change) => {
+            if (change.closing !== undefined) markClosing(change.closing);
+            else if (isFor(change, openProjectId))
+                router.reload({ only: ['windows', 'focusedWindowId', 'workspaceCounts'] });
+        }),
+    );
 
     function toggleSidebar() {
         setSidebarCollapsed(!settings.sidebarCollapsed);

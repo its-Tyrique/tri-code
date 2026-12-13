@@ -75,7 +75,10 @@ impl Terminals {
                 FromHost::Attached { started } => started,
                 FromHost::Refused { reason } => return Err(io::Error::other(reason)),
                 FromHost::Exited { .. } => return Err(io::Error::other("the terminal exited")),
-                FromHost::Killed { .. } | FromHost::Reaped { .. } | FromHost::Snapshot { .. } => {
+                FromHost::Killed { .. }
+                | FromHost::Reaped { .. }
+                | FromHost::Snapshot { .. }
+                | FromHost::Written { .. } => {
                     return Err(io::Error::other("the terminal host answered out of turn"));
                 }
             },
@@ -174,11 +177,7 @@ impl Terminals {
                 _ => return Err(io::Error::other("the terminal host answered out of turn")),
             },
             // A host from before Snapshot closes the connection without a word...
-            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => {
-                return Err(io::Error::other(
-                    "the Terminal Host is older than the app and can't share output yet; it updates once every Terminal has ended",
-                ));
-            }
+            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Err(older_host()),
             Ok(_) => return Err(io::Error::other("the terminal host did not answer")),
             Err(error) => return Err(error),
         };
@@ -190,6 +189,37 @@ impl Terminals {
             rows,
             cols,
         }))
+    }
+
+    /// Types `input` into the terminal at `key`, answering whether one ran there. Like `snapshot`, it
+    /// never launches the host, and an attached Window keeps its connection and its size.
+    pub async fn write(&self, key: &str, input: &[u8]) -> io::Result<bool> {
+        let connected = {
+            let _launching = self.launching.lock().await;
+            self.try_connect().await
+        };
+        let Ok((stream, info)) = connected else {
+            return Ok(false);
+        };
+        let (mut reader, mut writer) = stream.into_split();
+        let write = ToHost::Write {
+            token: info.token,
+            protocol: terminal_host::PROTOCOL,
+            key: key.to_owned(),
+        };
+        writer.write_all(&terminal_host::json_frame(&write)).await?;
+        writer.write_all(&terminal_host::frame(KIND_BYTES, input)).await?;
+
+        match read_frame(&mut reader).await {
+            Ok((KIND_JSON, payload)) => match serde_json::from_slice(&payload)? {
+                FromHost::Written { running } => Ok(running),
+                FromHost::Refused { reason } => Err(io::Error::other(reason)),
+                _ => Err(io::Error::other("the terminal host answered out of turn")),
+            },
+            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Err(older_host()),
+            Ok(_) => Err(io::Error::other("the terminal host did not answer")),
+            Err(error) => Err(error),
+        }
     }
 
     async fn connect(&self) -> io::Result<(TcpStream, Info)> {
@@ -221,6 +251,13 @@ impl Terminals {
 
         Ok((stream, info))
     }
+}
+
+/// What a host from before a request answers it with: it closes the connection without a word.
+fn older_host() -> io::Error {
+    io::Error::other(
+        "the Terminal Host is older than the app and can't do that yet; it updates once every Terminal has ended",
+    )
 }
 
 /// Ends the Terminals of `windows`, as closing or removing them does. A Window with no Terminal,

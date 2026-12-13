@@ -1,11 +1,12 @@
-use laravel::model::{create, update};
+use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::{Field, Rule, RuleError, Rules, Sometimes, ValidatesRequest, ValidationRule};
 
+use crate::actions;
 use crate::config::commands;
 use crate::models::project::WORKSPACES;
-use crate::models::{Project, Window, WindowKind};
-use crate::services::terminals::{self, Terminals};
+use crate::models::{Project, Window, WindowKind, WindowOpener};
+use crate::services::terminals::Terminals;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -68,20 +69,9 @@ pub async fn store(project: Project, Valid(input): Valid<StoreWindow>) -> larave
         }
     }
 
-    let last_position: Option<i64> = Window::query()
-        .filter(Window::project_id.eq(project.id))
-        .max(Window::position)
-        .await?;
-
-    create!(Window {
-        project: &project,
-        workspace: project.workspace,
-        position: last_position.map_or(0, |position| position + 1),
-        command: (kind == WindowKind::Terminal).then(|| input.command.unwrap_or_else(|| commands::SHELL.id.to_owned())),
-        kind,
-        focused_at: laravel::now(),
-    })
-    .await?;
+    let command =
+        (kind == WindowKind::Terminal).then(|| input.command.unwrap_or_else(|| commands::SHELL.id.to_owned()));
+    actions::windows::open(&project, kind, command, WindowOpener::User).await?;
 
     Ok(Redirect::back())
 }
@@ -112,12 +102,7 @@ pub async fn update(mut window: Window, Valid(input): Valid<UpdateWindow>) -> la
 /// Closes the Window and ends its Terminal, if it has one. When it was focused, focus falls to the nearest Window
 /// before it on its workspace, else the first.
 pub async fn destroy(window: Window, terminals: Inject<Terminals>) -> laravel::Result<Redirect> {
-    terminals::end_terminals_of(&terminals, std::slice::from_ref(&window)).await?;
-
-    let windows = Window::on_workspace(window.project_id, window.workspace).await?;
-    let window_id = window.id;
-    window.delete().await?;
-    Window::refocus_after_leaving(&windows, window_id).await?;
+    actions::windows::close(window, &terminals).await?;
 
     Ok(Redirect::back())
 }
