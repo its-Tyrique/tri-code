@@ -11,9 +11,10 @@ use laravel::model::update;
 use laravel::process::{Process, ProcessResult, ProcessTimedOut};
 use laravel::time::ExactDuration;
 
-use crate::config::commands::Command;
+use crate::config::commands::{self, Command};
 use crate::config::ssh::Ssh;
-use crate::models::Environment;
+use crate::models::{Environment, Project, Window, WindowToken};
+use crate::services::agent_listener::AgentListener;
 use crate::services::terminal_host::Shell;
 
 /// The program didn't run to an end: ssh couldn't reach the Environment, the run outlasted its
@@ -56,6 +57,31 @@ pub async fn run(
         Ok(result) => Ok(result),
         Err(error) => Err(Unreachable(error_message(environment, command, &error))),
     }
+}
+
+/// What a Window's Terminal runs: its Command in its Project's folder, on the Project's Environment;
+/// a Command since gone from config is the login shell. The Terminal is told the Agent Listener's
+/// address and its Window Token, so an agent started in it can reach the app as that Window.
+pub async fn window_shell(window: &Window) -> laravel::Result<Shell> {
+    let project = Project::find_or_fail(window.project_id).await?;
+    let environment = Environment::find_or_fail(project.environment_id).await?;
+    let command = window
+        .command
+        .as_deref()
+        .and_then(commands::find)
+        .unwrap_or(commands::SHELL);
+
+    let mut shell = shell(&environment, &project.path, command);
+    shell
+        .env
+        .push(("TRICODE_TOKEN".into(), WindowToken::for_window(window).await?));
+    // Never a port the app failed to get: whatever has it would be sent the token...
+    let listener = laravel::resolve::<AgentListener>().await?;
+    shell
+        .env
+        .push(("TRICODE_URL".into(), listener.url.clone().unwrap_or_default()));
+
+    Ok(shell)
 }
 
 /// What a Window runs: `command` in the user's login shell, in `folder` on `environment`.

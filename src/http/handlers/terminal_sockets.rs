@@ -6,10 +6,8 @@ use axum::response::{IntoResponse, Response};
 use laravel::prelude::*;
 use serde::Deserialize;
 
-use crate::config::commands;
-use crate::models::{Environment, Project, Window};
+use crate::models::Window;
 use crate::services::execution;
-use crate::services::terminal_host::Shell;
 use crate::services::terminals::{Attachment, Event, Terminals};
 
 #[laravel::query]
@@ -47,7 +45,7 @@ pub async fn show(
         Ok(upgrade) => {
             // Read here, while the request is in the application's scope: the socket runs on a task the
             // database isn't in scope for, so a query made there panics.
-            let shell = window_shell(&window).await;
+            let shell = execution::window_shell(&window).await;
             upgrade.on_upgrade(async move |mut socket| {
                 let shell = match shell {
                     Ok(shell) => shell,
@@ -66,19 +64,6 @@ pub async fn show(
         }
         Err(rejection) => rejection.into_response(),
     }
-}
-
-/// The Window's Command in its Project's folder; a Command since gone from config is the login shell.
-async fn window_shell(window: &Window) -> laravel::Result<Shell> {
-    let project = Project::find_or_fail(window.project_id).await?;
-    let environment = Environment::find_or_fail(project.environment_id).await?;
-    let command = window
-        .command
-        .as_deref()
-        .and_then(commands::find)
-        .unwrap_or(commands::SHELL);
-
-    Ok(execution::shell(&environment, &project.path, command))
 }
 
 /// Closing the socket only detaches: the terminal goes on in the host until it exits.

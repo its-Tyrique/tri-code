@@ -91,3 +91,15 @@ _Avoid_: File dialog, directory browser
 **Connection test**:
 Running `true` on an ssh Environment to see whether it can be reached. Its result, the Environment's problem or none, is kept on the Environment and shown in its section; Retry runs it again. Local is never tested.
 _Avoid_: Ping, health check
+
+**Agent Tool**:
+Something an agent in a tri-code Terminal can do in the app through tri-code's MCP server, in its own Window's Project only: open, read, type into, wait on and close Windows, and notify the user. Each is one file in `src/mcp/tools/`.
+_Avoid_: MCP command, capability, permission.
+
+**Agent Listener**:
+The loopback port agents reach the app on (`POST /mcp` at 7531, or the next free one up to 7539; the old app keeps 7521). It answers nothing but `/mcp`, and only for a Window Token. Every Terminal is told its address as `TRICODE_URL`.
+_Avoid_: Agent endpoint, MCP port, agent server.
+
+**Window Token**:
+The secret a Window's Terminal is started with, as `TRICODE_TOKEN`. An agent in that Terminal shows it to the Agent Listener, which then knows the agent's Window and so its Project. A Window keeps one token for its life, since its Terminal outlives the app; closing the Window ends it.
+_Avoid_: Agent token, API key, session token.

@@ -75,3 +75,15 @@ Example: `tests/windows.rs`.
 ## 8. Gates, and the window
 
 The gates in `AGENTS.md` (fmt, clippy, cargo test, `bun run check`, `bun run types:check`, `bun run build`, `bun test resources/js`) must be green. A module that shows on screen also needs the design step in `DESIGN.md` and a look in the window with `bun run desktop`. Done means seen working.
+
+## Agent Tools
+
+An Agent Tool (`GLOSSARY.md`) is not a page, so it skips layers 3 to 5. ADR 0003 explains the layout.
+
+- **Tool:** `src/mcp/tools/<tool>.rs`, named for the tool (`list_windows.rs`). It holds:
+  - an `Input` struct, `#[derive(Deserialize)]`, parsed with `tools::input`, so bad arguments come back to the agent as a failed result;
+  - `spec()`: the tool's name, description, `inputSchema`, and `annotations` with `readOnlyHint` or `destructiveHint`;
+  - `handle(caller: &Window, input: Input)`, which acts only within `caller`'s Project and answers the text the agent reads.
+- **Register** it in `src/mcp/tools/mod.rs`: its spec in `specs()`, its name in `call`'s match.
+- **State** an agent needs kept (who opened a Window, a session id to resume) is a model, as in layers 1 and 2.
+- **Tests:** `tests/mcp.rs` style. Take a `WindowToken::for_window`, then `app.post("/mcp").token(&token).json(...)` with a `tools/call`. Cover the tool's answer, and a Window of another Project it must not reach.
