@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use super::{Outcome, WindowId, window_in_project, window_property};
 use crate::actions;
 use crate::models::{Window, WindowOpener};
-use crate::services::canvas_changes::{CanvasChange, CanvasChanges};
+use crate::services::page_events::{PageEvent, PageEvents};
 use crate::services::terminals::Terminals;
 
 pub const NAME: &str = "close_window";
@@ -41,15 +41,15 @@ pub async fn handle(caller: &Window, input: Input) -> Outcome {
         )));
     }
 
-    let changes = laravel::resolve::<CanvasChanges>().await?;
+    let events = laravel::resolve::<PageEvents>().await?;
     let project_id = window.project_id;
     let closed = format!("closed window {} ({})", window.id, window.title());
-    changes.tell(CanvasChange {
+    events.tell(PageEvent::CanvasChanged {
         project_id,
         closing: Some(window.id),
     });
     actions::windows::close(window, &*laravel::resolve::<Terminals>().await?).await?;
-    changes.tell(CanvasChange {
+    events.tell(PageEvent::CanvasChanged {
         project_id,
         closing: None,
     });

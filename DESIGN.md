@@ -71,6 +71,7 @@ Built ones come first: `ui/Modal.svelte` for every dialog, `ui/Button.svelte` (g
 - **Shortcuts** are written once in code (`Mod+O`, `Alt+Enter`; Mod is ⌘ on a Mac, Ctrl elsewhere) and shown as the user's OS shows them: `⌘O` on a Mac, `Ctrl+O` on Windows and Linux. Pick them as VS Code does: Mod for the app's own commands, so they read as any Mac app's. Keycaps through `Shortcut.svelte`, running text through `shortcutLabel`; a shortcut typed out as text is a review finding.
 - **Keycaps**: 17px high, radius 3, bold 10px mono, a 3px bottom edge, `secondary`.
 - **Status dots**: 7px. Problems are written out under what they concern, in `warning`, with the fix beside them (Retry).
+- **Toasts**: `svelte-sonner`, one `Toaster` on the Workspace page, bottom right, 14px in and 14px above the status line; it keeps sonner's stacking, swipe and pause-on-hover. An agent's notice is a custom toast (`components/AgentNotice.svelte`, variant A in `design/agent-notice.html`): a 360px `popover` card, 1px `border`, radius 8, a deep shadow. A 28px `violet`-tinted tile holds the Window's command icon; beside it the Window's title (semibold, 12px) and its Project in `muted-foreground` when that isn't the open one, and a dismiss button; the message below at 12.5px; then Show (`primary`, only when the Window is on the Canvas; focuses it) and Dismiss (ghost). A 2px `violet` bar along the bottom counts down its 8s and pauses with sonner's timer.
 - **Tooltips**: the native `title`.
 - **Scrollbars**: thumb `primary` 72% over `background`; the sidebar hides its scrollbar.
 

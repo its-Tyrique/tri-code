@@ -7,7 +7,10 @@
     import Sidebar from '@/components/Sidebar.svelte';
     import StatusLine from '@/components/StatusLine.svelte';
     import WorkspaceButtons from '@/components/WorkspaceButtons.svelte';
-    import { isFor, watchCanvasChanges } from '@/lib/canvasChanges';
+    import AgentNotice from '@/components/AgentNotice.svelte';
+    import { windowTitle } from '@/lib/windowKinds';
+    import { isFor, watchPageEvents, type Notice } from '@/lib/pageEvents';
+    import { Toaster, toast } from 'svelte-sonner';
     import { markClosing } from '@/lib/closing';
     import type { Direction } from '@/lib/neighbour';
     import { matchesShortcut, shortcutFor, workspaceOf, type KeyAction } from '@/lib/shortcuts';
@@ -75,11 +78,36 @@
         else document.documentElement.style.removeProperty('--primary');
     });
 
-    // An agent changes the Canvas from the server: the page hears it and reloads the Windows (ADR 0004).
+    // DESIGN.md › Parts › Toasts: the message, then which Window said it (and its Project, when that isn't
+    // the open one); Show focuses that Window when it is on the Canvas.
+    function showNotice(notice: Notice) {
+        const project =
+            notice.projectId === openProjectId
+                ? undefined
+                : environments
+                      .flatMap((environment) => environment.projects)
+                      .find((project) => project.id === notice.projectId);
+        const window = windows.find((window) => window.id === notice.windowId);
+        const duration = 8000;
+        toast.custom(AgentNotice, {
+            duration,
+            componentProps: {
+                from: notice.from,
+                icon: window ? windowTitle(window, commands).icon : 'SquareTerminal',
+                message: notice.message,
+                project: project?.name,
+                onShow: window ? () => focusWindow(notice.windowId) : undefined,
+                duration,
+            },
+        });
+    }
+
+    // An agent changes the Canvas from the server, or asks for the user: the page hears it (ADR 0004).
     $effect(() =>
-        watchCanvasChanges((change) => {
-            if (change.closing !== undefined) markClosing(change.closing);
-            else if (isFor(change, openProjectId))
+        watchPageEvents((event) => {
+            if (event.type === 'notice') showNotice(event);
+            else if (event.closing !== undefined) markClosing(event.closing);
+            else if (isFor(event, openProjectId))
                 router.reload({ only: ['windows', 'focusedWindowId', 'workspaceCounts'] });
         }),
     );
@@ -190,3 +218,5 @@
 {#if isSettingsOpen}
     <SettingsDialog {settings} onClose={() => (isSettingsOpen = false)} />
 {/if}
+
+<Toaster position="bottom-right" offset={{ bottom: 40, right: 14 }} gap={8} />

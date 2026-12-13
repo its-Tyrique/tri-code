@@ -3,6 +3,7 @@
 
 pub mod close_window;
 pub mod list_windows;
+pub mod notify;
 pub mod open_window;
 pub mod read;
 pub mod send;
@@ -29,6 +30,7 @@ pub fn specs() -> Vec<Value> {
         open_window::spec(),
         send::spec(),
         close_window::spec(),
+        notify::spec(),
     ]
 }
 
@@ -58,6 +60,10 @@ pub async fn call(name: &str, arguments: Value, caller: &Window) -> Outcome {
         },
         close_window::NAME => match input(arguments) {
             Ok(input) => close_window::handle(caller, input).await,
+            Err(problem) => Ok(Err(problem)),
+        },
+        notify::NAME => match input(arguments) {
+            Ok(input) => notify::handle(caller, input).await,
             Err(problem) => Ok(Err(problem)),
         },
         other => Ok(Err(format!("unknown tool {other}"))),
