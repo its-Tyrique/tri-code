@@ -107,7 +107,8 @@ async fn tools_list_answers_with_the_tools_and_their_hints(app: Application) -> 
             "result": { "tools": [
                 { "name": "list_windows", "annotations": { "readOnlyHint": true } },
                 { "name": "status", "inputSchema": { "required": ["window"] } },
-                { "name": "read", "annotations": { "readOnlyHint": true, "destructiveHint": false } }
+                { "name": "read", "annotations": { "readOnlyHint": true, "destructiveHint": false } },
+                { "name": "wait_for", "inputSchema": { "required": ["window", "pattern"] } }
             ] }
         }));
 

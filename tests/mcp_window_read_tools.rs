@@ -278,3 +278,85 @@ async fn read_shows_a_program_that_redraws_as_its_screen(app: Application) -> la
 
     Ok(())
 }
+
+#[laravel::test]
+async fn wait_for_returns_once_new_output_contains_the_pattern(app: Application) -> laravel::Result<()> {
+    let terminals = app.swap(app::testing::terminal_host());
+    let tri = project("tri").await?;
+    let caller = window(&tri, "claude").await?;
+    let server = window(&tri, "shell").await?;
+    let token = WindowToken::for_window(&caller).await?;
+    let _terminal = terminal_printing(
+        &terminals,
+        &server.terminal_key().unwrap(),
+        r"printf 'starting\n'; sleep 1; printf 'ready on :5173\n'; sleep 30",
+        "starting",
+    )
+    .await;
+
+    let (text, failed) = call(
+        &app,
+        &token,
+        "wait_for",
+        json!({ "window": server.id, "pattern": "ready", "timeout_secs": 10 }),
+    )
+    .await;
+
+    assert!(!failed, "{text}");
+    assert_eq!(text, "matched\nstarting\nready on :5173");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn wait_for_ignores_output_from_before_the_call_and_times_out(app: Application) -> laravel::Result<()> {
+    let terminals = app.swap(app::testing::terminal_host());
+    let tri = project("tri").await?;
+    let caller = window(&tri, "claude").await?;
+    let server = window(&tri, "shell").await?;
+    let token = WindowToken::for_window(&caller).await?;
+    let _terminal = terminal_printing(
+        &terminals,
+        &server.terminal_key().unwrap(),
+        r"printf 'ready on :5173\n'; sleep 30",
+        "ready",
+    )
+    .await;
+
+    let started = std::time::Instant::now();
+    let (text, failed) = call(
+        &app,
+        &token,
+        "wait_for",
+        json!({ "window": server.id, "pattern": "ready", "timeout_secs": 0.5 }),
+    )
+    .await;
+
+    assert!(!failed, "{text}");
+    assert_eq!(text, "timed out without a match\nready on :5173");
+    assert!(started.elapsed() >= Duration::from_millis(500));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn wait_for_a_window_whose_terminal_isnt_running_fails(app: Application) -> laravel::Result<()> {
+    let _terminals = app.swap(app::testing::terminal_host());
+    let tri = project("tri").await?;
+    let caller = window(&tri, "claude").await?;
+    let server = window(&tri, "shell").await?;
+    let token = WindowToken::for_window(&caller).await?;
+
+    let (text, failed) = call(
+        &app,
+        &token,
+        "wait_for",
+        json!({ "window": server.id, "pattern": "ready" }),
+    )
+    .await;
+
+    assert!(failed);
+    assert!(text.contains("isn't running"), "{text}");
+
+    Ok(())
+}

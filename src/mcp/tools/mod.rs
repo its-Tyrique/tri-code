@@ -4,6 +4,7 @@
 pub mod list_windows;
 pub mod read;
 pub mod status;
+pub mod wait_for;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -17,7 +18,7 @@ pub type Outcome = laravel::Result<Result<String, String>>;
 
 /// Every tool, as `tools/list` shows them.
 pub fn specs() -> Vec<Value> {
-    vec![list_windows::spec(), status::spec(), read::spec()]
+    vec![list_windows::spec(), status::spec(), read::spec(), wait_for::spec()]
 }
 
 /// Runs the tool `name` for `caller`.
@@ -30,6 +31,10 @@ pub async fn call(name: &str, arguments: Value, caller: &Window) -> Outcome {
         },
         read::NAME => match input(arguments) {
             Ok(input) => read::handle(caller, input).await,
+            Err(problem) => Ok(Err(problem)),
+        },
+        wait_for::NAME => match input(arguments) {
+            Ok(input) => wait_for::handle(caller, input).await,
             Err(problem) => Ok(Err(problem)),
         },
         other => Ok(Err(format!("unknown tool {other}"))),
