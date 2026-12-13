@@ -8,6 +8,8 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
 use tokio::net::TcpListener;
 
+use crate::services::agent_listener::AgentListener;
+
 const BOOTSTRAP_PATH: &str = "/__desktop/bootstrap";
 const COOKIE_NAME: &str = "tri_desktop";
 
@@ -27,8 +29,23 @@ pub async fn serve() -> laravel::Result<Server> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let token = random_token()?;
+    // Without a port agents can't reach the app, but everything else still works...
+    let agent_listener = match crate::services::agent_listener::bind().await {
+        Ok(listener) => Some(listener),
+        Err(error) => {
+            tracing::warn!(%error, "no port for the agent listener");
+            None
+        }
+    };
+    let agent_url = match &agent_listener {
+        Some(listener) => Some(format!("http://{}", listener.local_addr()?)),
+        None => None,
+    };
 
     let app = crate::configure()
+        .with_services(move |app| {
+            app.instance(AgentListener { url: agent_url.clone() });
+        })
         .booted(async |app| {
             // Only the desktop app reaps: tests and commands must never reach the user's Terminal Host.
             let terminals = app.resolve::<crate::services::terminals::Terminals>().await?;
@@ -47,7 +64,11 @@ pub async fn serve() -> laravel::Result<Server> {
         host: address.to_string(),
         token: token.clone(),
     });
-    let router = app.into_router().layer(middleware::from_fn_with_state(guard, check));
+    let router = app.into_router();
+    if let Some(listener) = agent_listener {
+        crate::services::agent_listener::serve(listener, router.clone())?;
+    }
+    let router = router.layer(middleware::from_fn_with_state(guard, check));
 
     tokio::spawn(async move {
         if let Err(error) = axum::serve(listener, router).await {
@@ -106,7 +127,8 @@ fn has_cookie(request: &Request, token: &str) -> bool {
         .any(|(name, value)| name == COOKIE_NAME && value == token)
 }
 
-fn random_token() -> laravel::Result<String> {
+/// 32 random bytes as hex: the shape of every secret the app hands out.
+pub fn random_token() -> laravel::Result<String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(std::io::Error::from)?;
 
