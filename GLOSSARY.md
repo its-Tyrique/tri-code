@@ -21,7 +21,7 @@ The area beside the sidebar where a project's Windows are tiled.
 _Avoid_: Layout, desktop, grid
 
 **Window**:
-One tile on the Canvas, with its own Terminal (later also an editor, browser or issues panel). A Project's Windows live on one of its four workspaces, in tiling order: the first is the main Window, the rest stack beside it. The **focused Window** is the one focused last on its workspace, outlined in `primary`; closing it focuses the nearest Window before it, else the first. The **focus keys** (⌥⌘ arrows on a Mac, Alt+H/J/K/L elsewhere) focus the Window beside it that way; with none that way, nothing happens. Closing a Window ends its Terminal.
+One tile on the Canvas, with its own Terminal (later also an editor, browser or issues panel). A Project's Windows live on one of its four workspaces, in tiling order: the first is the main Window, the rest stack beside it. The **focused Window** is the one focused last on its workspace, outlined in `primary`; closing it focuses the nearest Window before it, else the first. The **focus keys** (⌘ arrows on a Mac, Alt+H/J/K/L elsewhere; not while typing in a text field) focus the Window beside it that way; with none that way, nothing happens. Closing a Window ends its Terminal.
 _Avoid_: Pane, panel, tab
 
 **Settings**:
