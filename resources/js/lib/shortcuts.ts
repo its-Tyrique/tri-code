@@ -28,11 +28,12 @@ export const keyTable = {
     // The old app's New shell: the Hotkey Modifier and Enter. Opens the same shell as New Window.
     newShell: { mac: 'Mod+Enter', other: 'Alt+Enter' },
     closeWindow: { mac: 'Mod+W', other: 'Alt+W' },
-    // Focus moves as in a tiling window manager: ⌥⌘ arrows on a Mac, vim's H J K L elsewhere.
-    focusLeft: { mac: 'Alt+Mod+ArrowLeft', other: 'Alt+H' },
-    focusDown: { mac: 'Alt+Mod+ArrowDown', other: 'Alt+J' },
-    focusUp: { mac: 'Alt+Mod+ArrowUp', other: 'Alt+K' },
-    focusRight: { mac: 'Alt+Mod+ArrowRight', other: 'Alt+L' },
+    // Focus moves between the workspace's Windows as in a tiling window manager: ⌘ arrows on a Mac
+    // (taking them from the shell, where they would jump along the line), vim's H J K L elsewhere.
+    focusLeft: { mac: 'Mod+ArrowLeft', other: 'Alt+H' },
+    focusDown: { mac: 'Mod+ArrowDown', other: 'Alt+J' },
+    focusUp: { mac: 'Mod+ArrowUp', other: 'Alt+K' },
+    focusRight: { mac: 'Mod+ArrowRight', other: 'Alt+L' },
     goToWorkspace1: { mac: 'Mod+1', other: 'Alt+1' },
     goToWorkspace2: { mac: 'Mod+2', other: 'Alt+2' },
     goToWorkspace3: { mac: 'Mod+3', other: 'Alt+3' },

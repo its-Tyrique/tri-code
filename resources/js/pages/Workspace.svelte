@@ -120,7 +120,15 @@
     function onWindowKeydown(event: KeyboardEvent) {
         // ...but not from a dialog, where the Canvas's Windows are out of reach.
         const isOnCanvas = !(event.target instanceof Element && event.target.closest('dialog'));
-        const focusKey = focusKeys.find(([action]) => matchesShortcut(event, shortcutFor(action)));
+        // In a text field ⌘ arrows move the caret; a Terminal's own textarea is not one.
+        const isTyping =
+            event.target instanceof HTMLInputElement ||
+            (event.target instanceof HTMLTextAreaElement &&
+                !event.target.classList.contains('xterm-helper-textarea')) ||
+            (event.target instanceof HTMLElement && event.target.isContentEditable);
+        const focusKey = isTyping
+            ? undefined
+            : focusKeys.find(([action]) => matchesShortcut(event, shortcutFor(action)));
         const goToWorkspaceKey = workspaceOf(event, 'goToWorkspace');
         const sendToWorkspaceKey = workspaceOf(event, 'sendToWorkspace');
 
