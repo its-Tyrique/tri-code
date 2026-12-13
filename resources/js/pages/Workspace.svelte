@@ -7,7 +7,8 @@
     import Sidebar from '@/components/Sidebar.svelte';
     import StatusLine from '@/components/StatusLine.svelte';
     import WorkspaceButtons from '@/components/WorkspaceButtons.svelte';
-    import AgentDot from '@/components/AgentDot.svelte';
+    import AgentNotice from '@/components/AgentNotice.svelte';
+    import { windowTitle } from '@/lib/windowKinds';
     import { isFor, watchPageEvents, type Notice } from '@/lib/pageEvents';
     import { Toaster, toast } from 'svelte-sonner';
     import { markClosing } from '@/lib/closing';
@@ -86,12 +87,18 @@
                 : environments
                       .flatMap((environment) => environment.projects)
                       .find((project) => project.id === notice.projectId);
-        const isOnCanvas = windows.some((window) => window.id === notice.windowId);
-        toast(notice.message, {
-            description: project ? `${notice.from} in ${project.name}` : notice.from,
-            icon: AgentDot,
-            duration: 8000,
-            action: isOnCanvas ? { label: 'Show', onClick: () => focusWindow(notice.windowId) } : undefined,
+        const window = windows.find((window) => window.id === notice.windowId);
+        const duration = 8000;
+        toast.custom(AgentNotice, {
+            duration,
+            componentProps: {
+                from: notice.from,
+                icon: window ? windowTitle(window, commands).icon : 'SquareTerminal',
+                message: notice.message,
+                project: project?.name,
+                onShow: window ? () => focusWindow(notice.windowId) : undefined,
+                duration,
+            },
         });
     }
 
@@ -212,16 +219,4 @@
     <SettingsDialog {settings} onClose={() => (isSettingsOpen = false)} />
 {/if}
 
-<Toaster
-    position="bottom-center"
-    offset={{ bottom: 40 }}
-    theme={settings.theme === 'light' ? 'light' : 'dark'}
-    closeButton
-    toastOptions={{
-        classes: {
-            title: 'font-medium',
-            description: '!text-muted-foreground',
-            actionButton: '!bg-transparent !text-primary hover:!bg-accent',
-        },
-    }}
-/>
+<Toaster position="bottom-right" offset={{ bottom: 40, right: 14 }} gap={8} />
