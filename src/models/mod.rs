@@ -11,5 +11,5 @@ pub use environment::Environment;
 pub use project::Project;
 pub use settings::Settings;
 pub use user::{User, UserFactory};
-pub use window::{Window, WindowKind};
+pub use window::{Window, WindowKind, WindowOpener};
 pub use window_token::WindowToken;
