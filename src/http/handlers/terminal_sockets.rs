@@ -98,7 +98,7 @@ async fn relay(mut socket: WebSocket, mut terminal: Attachment) {
     let _ = socket.send(Message::Close(None)).await;
 }
 
-fn is_same_origin(headers: &HeaderMap) -> bool {
+pub fn is_same_origin(headers: &HeaderMap) -> bool {
     let host = headers.get(HOST).and_then(|value| value.to_str().ok());
     let origin = headers
         .get(ORIGIN)

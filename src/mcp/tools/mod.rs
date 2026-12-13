@@ -1,8 +1,11 @@
 //! The tools agents call, one file each: a typed `Input`, a `spec()` with its JSON schema and hints
 //! (`readOnlyHint`, `destructiveHint`), and `handle`, which acts for the calling Window.
 
+pub mod close_window;
 pub mod list_windows;
+pub mod open_window;
 pub mod read;
+pub mod send;
 pub mod status;
 pub mod wait_for;
 
@@ -18,7 +21,15 @@ pub type Outcome = laravel::Result<Result<String, String>>;
 
 /// Every tool, as `tools/list` shows them.
 pub fn specs() -> Vec<Value> {
-    vec![list_windows::spec(), status::spec(), read::spec(), wait_for::spec()]
+    vec![
+        list_windows::spec(),
+        status::spec(),
+        read::spec(),
+        wait_for::spec(),
+        open_window::spec(),
+        send::spec(),
+        close_window::spec(),
+    ]
 }
 
 /// Runs the tool `name` for `caller`.
@@ -35,6 +46,18 @@ pub async fn call(name: &str, arguments: Value, caller: &Window) -> Outcome {
         },
         wait_for::NAME => match input(arguments) {
             Ok(input) => wait_for::handle(caller, input).await,
+            Err(problem) => Ok(Err(problem)),
+        },
+        open_window::NAME => match input(arguments) {
+            Ok(input) => open_window::handle(caller, input).await,
+            Err(problem) => Ok(Err(problem)),
+        },
+        send::NAME => match input(arguments) {
+            Ok(input) => send::handle(caller, input).await,
+            Err(problem) => Ok(Err(problem)),
+        },
+        close_window::NAME => match input(arguments) {
+            Ok(input) => close_window::handle(caller, input).await,
             Err(problem) => Ok(Err(problem)),
         },
         other => Ok(Err(format!("unknown tool {other}"))),

@@ -1,3 +1,4 @@
+pub mod canvas_sockets;
 pub mod environment_checks;
 pub mod environment_folders;
 pub mod environments;
