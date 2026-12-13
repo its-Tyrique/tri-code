@@ -9,6 +9,10 @@ fn main() {
         app::services::terminal_host::run(&info_file);
         return;
     }
+    if app::mcp::bridge::requested() {
+        app::mcp::bridge::run();
+        return;
+    }
 
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]

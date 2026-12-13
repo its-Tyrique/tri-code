@@ -5807,6 +5807,7 @@ dependencies = [
  "laravel-rust",
  "mimalloc",
  "portable-pty",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",
