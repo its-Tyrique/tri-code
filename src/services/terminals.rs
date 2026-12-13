@@ -26,10 +26,13 @@ async fn terminals() -> laravel::Result<Terminals> {
     Ok(Terminals::new(info_file, std::env::current_exe()?))
 }
 
-/// A terminal's recent output (up to the host's scrollback) and how many bytes it has printed in all.
+/// A terminal's recent output (up to the host's scrollback), how many bytes it has printed in all, and
+/// its size: 0 when a host from before sizes didn't say.
 pub struct Snapshot {
     pub output: Vec<u8>,
     pub written: u64,
+    pub rows: u16,
+    pub cols: u16,
 }
 
 pub enum Event {
@@ -161,10 +164,12 @@ impl Terminals {
         };
         writer.write_all(&terminal_host::json_frame(&snapshot)).await?;
 
-        let written = match read_frame(&mut reader).await {
+        let (written, rows, cols) = match read_frame(&mut reader).await {
             Ok((KIND_JSON, payload)) => match serde_json::from_slice(&payload)? {
                 FromHost::Snapshot { running: false, .. } => return Ok(None),
-                FromHost::Snapshot { written, .. } => written,
+                FromHost::Snapshot {
+                    written, rows, cols, ..
+                } => (written, rows, cols),
                 FromHost::Refused { reason } => return Err(io::Error::other(reason)),
                 _ => return Err(io::Error::other("the terminal host answered out of turn")),
             },
@@ -179,7 +184,12 @@ impl Terminals {
         };
         let (_, output) = read_frame(&mut reader).await?;
 
-        Ok(Some(Snapshot { output, written }))
+        Ok(Some(Snapshot {
+            output,
+            written,
+            rows,
+            cols,
+        }))
     }
 
     async fn connect(&self) -> io::Result<(TcpStream, Info)> {
