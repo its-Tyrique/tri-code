@@ -254,3 +254,27 @@ async fn the_git_window_has_no_output_to_read(app: Application) -> laravel::Resu
 
     Ok(())
 }
+
+#[laravel::test]
+async fn read_shows_a_program_that_redraws_as_its_screen(app: Application) -> laravel::Result<()> {
+    let terminals = app.swap(app::testing::terminal_host());
+    let tri = project("tri").await?;
+    let caller = window(&tri, "claude").await?;
+    let agent = window(&tri, "claude").await?;
+    let token = WindowToken::for_window(&caller).await?;
+    // Draws "working", then moves back up and overwrites it, as an agent's spinner line does.
+    let _terminal = terminal_printing(
+        &terminals,
+        &agent.terminal_key().unwrap(),
+        r"printf 'working...\n> prompt\n\033[2A\r\033[2Kdone\n'; sleep 30",
+        "done",
+    )
+    .await;
+
+    let (text, failed) = call(&app, &token, "read", json!({ "window": agent.id })).await;
+
+    assert!(!failed, "{text}");
+    assert_eq!(text, "done\n> prompt");
+
+    Ok(())
+}

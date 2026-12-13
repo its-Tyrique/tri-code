@@ -105,9 +105,14 @@ pub enum FromHost {
     },
     /// `written` counts every byte the terminal ever printed, so a reader can tell what is new since an
     /// earlier snapshot even after the recent output has moved on. Not running: no bytes follow.
+    /// `rows` and `cols` are the terminal's size, so a reader can lay the output out as its screen did.
     Snapshot {
         running: bool,
         written: u64,
+        #[serde(default)]
+        rows: u16,
+        #[serde(default)]
+        cols: u16,
     },
 }
 
@@ -349,18 +354,26 @@ fn kill(host: &Shared, key: &str) -> bool {
 
 /// Answers with the terminal's recent output, copied under the lock and written after it.
 fn snapshot(host: &Shared, key: &str, writer: &mut TcpStream) -> io::Result<()> {
-    let copied = lock(host)
-        .sessions
-        .get_mut(key)
-        .map(|session| (session.written, session.recent.make_contiguous().to_vec()));
+    let copied = lock(host).sessions.get_mut(key).map(|session| {
+        let size = session.master.get_size().unwrap_or_default();
+        let answer = FromHost::Snapshot {
+            running: true,
+            written: session.written,
+            rows: size.rows,
+            cols: size.cols,
+        };
+        (answer, session.recent.make_contiguous().to_vec())
+    });
 
-    let Some((written, recent)) = copied else {
+    let Some((answer, recent)) = copied else {
         return writer.write_all(&json_frame(&FromHost::Snapshot {
             running: false,
             written: 0,
+            rows: 0,
+            cols: 0,
         }));
     };
-    writer.write_all(&json_frame(&FromHost::Snapshot { running: true, written }))?;
+    writer.write_all(&json_frame(&answer))?;
     writer.write_all(&frame(KIND_BYTES, &recent))
 }
 
