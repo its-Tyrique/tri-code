@@ -5,8 +5,8 @@ use super::Outcome;
 use crate::actions;
 use crate::config::commands::{self, COMMANDS};
 use crate::models::{Project, Window, WindowKind, WindowOpener};
-use crate::services::canvas_changes::{CanvasChange, CanvasChanges};
 use crate::services::execution;
+use crate::services::page_events::{PageEvent, PageEvents};
 use crate::services::terminals::Terminals;
 
 pub const NAME: &str = "open_window";
@@ -64,7 +64,7 @@ pub async fn handle(caller: &Window, input: Input) -> Outcome {
             window.id
         )));
     }
-    laravel::resolve::<CanvasChanges>().await?.tell(CanvasChange {
+    laravel::resolve::<PageEvents>().await?.tell(PageEvent::CanvasChanged {
         project_id: project.id,
         closing: None,
     });

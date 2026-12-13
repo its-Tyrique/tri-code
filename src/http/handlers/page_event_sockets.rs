@@ -7,13 +7,12 @@ use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
 
 use super::terminal_sockets::is_same_origin;
-use crate::services::canvas_changes::{CanvasChange, CanvasChanges};
+use crate::services::page_events::{PageEvent, PageEvents};
 
-/// Streams every Canvas change to the page as JSON, until it goes. The page reloads the Windows of the
-/// Project it shows (ADR 0004).
+/// Streams every page event to the page as JSON, until it goes (ADR 0004).
 pub async fn show(
     headers: HeaderMap,
-    changes: Inject<CanvasChanges>,
+    events: Inject<PageEvents>,
     upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
 ) -> Response {
     if !is_same_origin(&headers) {
@@ -22,21 +21,21 @@ pub async fn show(
 
     match upgrade {
         Ok(upgrade) => {
-            let changes = changes.listen();
-            upgrade.on_upgrade(async move |socket| relay(socket, changes).await)
+            let events = events.listen();
+            upgrade.on_upgrade(async move |socket| relay(socket, events).await)
         }
         Err(rejection) => rejection.into_response(),
     }
 }
 
-async fn relay(mut socket: WebSocket, mut changes: Receiver<CanvasChange>) {
+async fn relay(mut socket: WebSocket, mut events: Receiver<PageEvent>) {
     loop {
         tokio::select! {
-            change = changes.recv() => {
-                let text = match change {
-                    Ok(change) => serde_json::to_string(&change).unwrap_or_default(),
-                    // Fell behind: tell the page to reload whatever it shows...
-                    Err(RecvError::Lagged(_)) => "{}".to_owned(),
+            event = events.recv() => {
+                let text = match event {
+                    Ok(event) => serde_json::to_string(&event).unwrap_or_default(),
+                    // Fell behind: a Canvas change naming no Project reloads whatever the page shows...
+                    Err(RecvError::Lagged(_)) => r#"{"type":"canvasChanged"}"#.to_owned(),
                     Err(RecvError::Closed) => break,
                 };
                 if socket.send(Message::Text(text.into())).await.is_err() {

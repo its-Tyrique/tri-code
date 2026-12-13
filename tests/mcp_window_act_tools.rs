@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use app::models::{Environment, Project, Window, WindowOpener, WindowToken};
-use app::services::canvas_changes::{CanvasChange, CanvasChanges};
+use app::services::page_events::{PageEvent, PageEvents};
 use app::services::terminal_host::Shell;
 use app::services::terminals::{Attachment, Event, Terminals};
 use laravel::model::create;
@@ -87,7 +87,7 @@ async fn printed(terminal: &mut Attachment, text: &str) -> String {
 #[laravel::test]
 async fn open_window_opens_a_command_as_the_agents_window_and_starts_it(app: Application) -> laravel::Result<()> {
     let terminals = app.swap(app::testing::terminal_host());
-    let mut changes = app.resolve::<CanvasChanges>().await.listen();
+    let mut changes = app.resolve::<PageEvents>().await.listen();
     let tri = project("tri").await?;
     let caller = window(&tri, WindowOpener::User).await?;
     let token = WindowToken::for_window(&caller).await?;
@@ -110,7 +110,7 @@ async fn open_window_opens_a_command_as_the_agents_window_and_starts_it(app: App
     );
     assert_eq!(
         changes.try_recv().ok(),
-        Some(CanvasChange {
+        Some(PageEvent::CanvasChanged {
             project_id: tri.id,
             closing: None
         })
@@ -185,7 +185,7 @@ async fn send_to_a_window_whose_terminal_isnt_running_fails(app: Application) ->
 #[laravel::test]
 async fn close_window_closes_a_window_an_agent_opened(app: Application) -> laravel::Result<()> {
     let terminals = app.swap(app::testing::terminal_host());
-    let mut changes = app.resolve::<CanvasChanges>().await.listen();
+    let mut changes = app.resolve::<PageEvents>().await.listen();
     let tri = project("tri").await?;
     let caller = window(&tri, WindowOpener::User).await?;
     let server = window(&tri, WindowOpener::Agent).await?;
@@ -201,7 +201,7 @@ async fn close_window_closes_a_window_an_agent_opened(app: Application) -> larav
     assert!(terminals.snapshot(&key).await?.is_none(), "its terminal ended");
     assert_eq!(
         changes.try_recv().ok(),
-        Some(CanvasChange {
+        Some(PageEvent::CanvasChanged {
             project_id: tri.id,
             closing: Some(server.id)
         }),
@@ -209,7 +209,7 @@ async fn close_window_closes_a_window_an_agent_opened(app: Application) -> larav
     );
     assert_eq!(
         changes.try_recv().ok(),
-        Some(CanvasChange {
+        Some(PageEvent::CanvasChanged {
             project_id: tri.id,
             closing: None
         })
@@ -220,7 +220,7 @@ async fn close_window_closes_a_window_an_agent_opened(app: Application) -> larav
 
 #[laravel::test]
 async fn an_agent_cant_close_a_window_the_user_opened(app: Application) -> laravel::Result<()> {
-    let mut changes = app.resolve::<CanvasChanges>().await.listen();
+    let mut changes = app.resolve::<PageEvents>().await.listen();
     let tri = project("tri").await?;
     let caller = window(&tri, WindowOpener::User).await?;
     let users = window(&tri, WindowOpener::User).await?;
@@ -259,14 +259,14 @@ async fn an_agent_cant_close_another_projects_window(app: Application) -> larave
 }
 
 #[laravel::test]
-async fn only_the_app_itself_may_listen_for_canvas_changes(app: Application) -> laravel::Result<()> {
-    app.get("/api/canvas")
+async fn only_the_app_itself_may_listen_for_page_events(app: Application) -> laravel::Result<()> {
+    app.get("/api/events")
         .header("host", "127.0.0.1:4000")
         .header("origin", "https://example.com")
         .await
         .assert_forbidden();
     let response = app
-        .get("/api/canvas")
+        .get("/api/events")
         .header("host", "127.0.0.1:4000")
         .header("origin", "http://127.0.0.1:4000")
         .await;

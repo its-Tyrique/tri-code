@@ -7,7 +7,8 @@
     import Sidebar from '@/components/Sidebar.svelte';
     import StatusLine from '@/components/StatusLine.svelte';
     import WorkspaceButtons from '@/components/WorkspaceButtons.svelte';
-    import { isFor, watchCanvasChanges } from '@/lib/canvasChanges';
+    import AgentNotice from '@/components/AgentNotice.svelte';
+    import { isFor, watchPageEvents, type Notice } from '@/lib/pageEvents';
     import { markClosing } from '@/lib/closing';
     import type { Direction } from '@/lib/neighbour';
     import { matchesShortcut, shortcutFor, workspaceOf, type KeyAction } from '@/lib/shortcuts';
@@ -75,11 +76,23 @@
         else document.documentElement.style.removeProperty('--primary');
     });
 
-    // An agent changes the Canvas from the server: the page hears it and reloads the Windows (ADR 0004).
+    let notice = $state<Notice | null>(null);
+    let noticeProjectId = $derived(notice?.projectId);
+    // Named on the toast only when it isn't the open Project.
+    let noticeProject = $derived(
+        noticeProjectId === openProjectId
+            ? undefined
+            : environments
+                  .flatMap((environment) => environment.projects)
+                  .find((project) => project.id === noticeProjectId),
+    );
+
+    // An agent changes the Canvas from the server, or asks for the user: the page hears it (ADR 0004).
     $effect(() =>
-        watchCanvasChanges((change) => {
-            if (change.closing !== undefined) markClosing(change.closing);
-            else if (isFor(change, openProjectId))
+        watchPageEvents((event) => {
+            if (event.type === 'notice') notice = event;
+            else if (event.closing !== undefined) markClosing(event.closing);
+            else if (isFor(event, openProjectId))
                 router.reload({ only: ['windows', 'focusedWindowId', 'workspaceCounts'] });
         }),
     );
@@ -141,7 +154,7 @@
         collapsed={settings.sidebarCollapsed}
         onToggle={toggleSidebar}
     />
-    <div class="flex min-w-0 grow flex-col">
+    <div class="relative flex min-w-0 grow flex-col">
         <header
             class="flex h-8.5 shrink-0 items-center gap-2.5 border-b border-border bg-card pr-1.5 pl-3 text-xs text-muted-foreground"
             style={headerStyle}
@@ -180,6 +193,18 @@
             </main>
         {/if}
         <StatusLine projectId={openProjectId} {version} />
+        {#if notice}
+            <AgentNotice
+                {notice}
+                projectName={noticeProject?.name}
+                canShow={windows.some((window) => window.id === notice?.windowId)}
+                onShow={() => {
+                    if (notice) focusWindow(notice.windowId);
+                    notice = null;
+                }}
+                onDismiss={() => (notice = null)}
+            />
+        {/if}
     </div>
 </div>
 

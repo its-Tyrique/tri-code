@@ -1,10 +1,10 @@
-pub mod canvas_sockets;
 pub mod environment_checks;
 pub mod environment_folders;
 pub mod environments;
 pub mod git_status;
 pub mod mcp_messages;
 pub mod open_project;
+pub mod page_event_sockets;
 pub mod project_logos;
 pub mod projects;
 pub mod settings;
