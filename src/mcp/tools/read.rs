@@ -9,7 +9,7 @@ use crate::services::terminals::Terminals;
 
 pub const NAME: &str = "read";
 
-const DEFAULT_LINES: usize = 40;
+pub const DEFAULT_LINES: usize = 40;
 const MAX_LINES: usize = 2000;
 
 #[derive(Deserialize)]
@@ -37,16 +37,9 @@ pub fn spec() -> Value {
 }
 
 pub async fn handle(caller: &Window, input: Input) -> Outcome {
-    let window = match window_in_project(caller, &input.window).await? {
-        Ok(window) => window,
+    let key = match terminal_key(caller, &input.window).await? {
+        Ok(key) => key,
         Err(problem) => return Ok(Err(problem)),
-    };
-    let Some(key) = window.terminal_key() else {
-        return Ok(Err(format!(
-            "window {} ({}) has no terminal output",
-            window.id,
-            window.title()
-        )));
     };
     let lines = input
         .lines
@@ -56,21 +49,39 @@ pub async fn handle(caller: &Window, input: Input) -> Outcome {
     let terminals = laravel::resolve::<Terminals>().await?;
     let snapshot = match terminals.snapshot(&key).await {
         Ok(Some(snapshot)) => snapshot,
-        Ok(None) => {
-            return Ok(Ok(
-                "(its terminal isn't running: it starts when the window is shown)".into()
-            ));
-        }
+        Ok(None) => return Ok(Ok(NOT_RUNNING.into())),
         Err(error) => return Ok(Err(error.to_string())),
     };
 
-    let screen = screen_lines(&snapshot.output, snapshot.rows, snapshot.cols);
-    let text = last_lines(&screen, lines);
-    Ok(Ok(if text.is_empty() {
+    Ok(Ok(shown(
+        &screen_lines(&snapshot.output, snapshot.rows, snapshot.cols),
+        lines,
+    )))
+}
+
+/// What a Window whose terminal isn't running reads as.
+pub const NOT_RUNNING: &str = "(its terminal isn't running: it starts when the window is shown)";
+
+/// The key of the terminal of the Window `id` names in the caller's Project, or why it has none.
+pub async fn terminal_key(caller: &Window, id: &WindowId) -> laravel::Result<Result<String, String>> {
+    let window = match window_in_project(caller, id).await? {
+        Ok(window) => window,
+        Err(problem) => return Ok(Err(problem)),
+    };
+
+    Ok(window
+        .terminal_key()
+        .ok_or_else(|| format!("window {} ({}) has no terminal output", window.id, window.title())))
+}
+
+/// The last `count` of `lines` as an agent reads them.
+pub fn shown(lines: &[String], count: usize) -> String {
+    let text = last_lines(lines, count);
+    if text.is_empty() {
         "(no output yet)".into()
     } else {
         text
-    }))
+    }
 }
 
 /// The lines a terminal of `rows` by `cols` shows after printing `output`: its scrollback, then its
