@@ -26,6 +26,12 @@ async fn terminals() -> laravel::Result<Terminals> {
     Ok(Terminals::new(info_file, std::env::current_exe()?))
 }
 
+/// A terminal's recent output (up to the host's scrollback) and how many bytes it has printed in all.
+pub struct Snapshot {
+    pub output: Vec<u8>,
+    pub written: u64,
+}
+
 pub enum Event {
     Output(Vec<u8>),
     Exited(i32),
@@ -66,7 +72,7 @@ impl Terminals {
                 FromHost::Attached { started } => started,
                 FromHost::Refused { reason } => return Err(io::Error::other(reason)),
                 FromHost::Exited { .. } => return Err(io::Error::other("the terminal exited")),
-                FromHost::Killed { .. } | FromHost::Reaped { .. } => {
+                FromHost::Killed { .. } | FromHost::Reaped { .. } | FromHost::Snapshot { .. } => {
                     return Err(io::Error::other("the terminal host answered out of turn"));
                 }
             },
@@ -135,6 +141,45 @@ impl Terminals {
             },
             _ => Err(io::Error::other("the terminal host did not answer")),
         }
+    }
+
+    /// The recent output of the terminal at `key`, or `None` when none runs there. Like `kill`, it never
+    /// launches the host, and an attached Window keeps its connection.
+    pub async fn snapshot(&self, key: &str) -> io::Result<Option<Snapshot>> {
+        let connected = {
+            let _launching = self.launching.lock().await;
+            self.try_connect().await
+        };
+        let Ok((stream, info)) = connected else {
+            return Ok(None);
+        };
+        let (mut reader, mut writer) = stream.into_split();
+        let snapshot = ToHost::Snapshot {
+            token: info.token,
+            protocol: terminal_host::PROTOCOL,
+            key: key.to_owned(),
+        };
+        writer.write_all(&terminal_host::json_frame(&snapshot)).await?;
+
+        let written = match read_frame(&mut reader).await {
+            Ok((KIND_JSON, payload)) => match serde_json::from_slice(&payload)? {
+                FromHost::Snapshot { running: false, .. } => return Ok(None),
+                FromHost::Snapshot { written, .. } => written,
+                FromHost::Refused { reason } => return Err(io::Error::other(reason)),
+                _ => return Err(io::Error::other("the terminal host answered out of turn")),
+            },
+            // A host from before Snapshot closes the connection without a word...
+            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => {
+                return Err(io::Error::other(
+                    "the Terminal Host is older than the app and can't share output yet; it updates once every Terminal has ended",
+                ));
+            }
+            Ok(_) => return Err(io::Error::other("the terminal host did not answer")),
+            Err(error) => return Err(error),
+        };
+        let (_, output) = read_frame(&mut reader).await?;
+
+        Ok(Some(Snapshot { output, written }))
     }
 
     async fn connect(&self) -> io::Result<(TcpStream, Info)> {

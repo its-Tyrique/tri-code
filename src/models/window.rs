@@ -14,6 +14,15 @@ pub enum WindowKind {
     Git,
 }
 
+/// Who opened a Window. An agent may close only Windows an agent opened.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowOpener {
+    #[default]
+    User,
+    Agent,
+}
+
 /// One tile on the Canvas: a Terminal, or the Project's Git Window.
 #[model]
 #[serde(rename_all = "camelCase")]
@@ -29,6 +38,8 @@ pub struct Window {
     pub command: Option<String>,
     #[default]
     pub kind: WindowKind,
+    #[default]
+    pub opened_by: WindowOpener,
     pub label: Option<String>,
     /// A workspace's focused Window is the one on it focused last.
     pub focused_at: Option<Timestamp>,
@@ -45,6 +56,22 @@ impl Window {
         match self.kind {
             WindowKind::Terminal => Some(format!("window-{}", self.id)),
             WindowKind::Git => None,
+        }
+    }
+
+    /// The name its title bar shows: the label it was given, else its kind's, which for a terminal is
+    /// its Command's name. Mirrors `windowTitle` in `resources/js/lib/windowKinds.ts`.
+    pub fn title(&self) -> String {
+        if let Some(label) = &self.label {
+            return label.clone();
+        }
+
+        match self.kind {
+            WindowKind::Git => "Git".to_owned(),
+            WindowKind::Terminal => {
+                let command = self.command.as_deref().unwrap_or(crate::config::commands::SHELL.id);
+                crate::config::commands::find(command).map_or_else(|| command.to_owned(), |found| found.name.to_owned())
+            }
         }
     }
 

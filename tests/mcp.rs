@@ -93,7 +93,7 @@ async fn initialize_answers_as_json_rpc_and_names_the_agents_project(app: Applic
 }
 
 #[laravel::test]
-async fn tools_list_answers_with_the_tools(app: Application) -> laravel::Result<()> {
+async fn tools_list_answers_with_the_tools_and_their_hints(app: Application) -> laravel::Result<()> {
     let token = agent_token().await?;
 
     app.post("/mcp")
@@ -101,7 +101,15 @@ async fn tools_list_answers_with_the_tools(app: Application) -> laravel::Result<
         .json(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }))
         .await
         .assert_ok()
-        .assert_json(json!({ "jsonrpc": "2.0", "id": 2, "result": { "tools": [] } }));
+        .assert_json(json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "result": { "tools": [
+                { "name": "list_windows", "annotations": { "readOnlyHint": true } },
+                { "name": "status", "inputSchema": { "required": ["window"] } },
+                { "name": "read", "annotations": { "readOnlyHint": true, "destructiveHint": false } }
+            ] }
+        }));
 
     Ok(())
 }

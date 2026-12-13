@@ -7,7 +7,8 @@
 //! token from the info file and the terminal's key; the host starts the terminal if the key is new,
 //! replays its recent output, then streams. A connection whose first frame is `KillTerminal` instead
 //! ends the terminal under a key, if one runs, without starting or attaching to anything; one whose
-//! first frame is `Reap` ends every terminal whose key it doesn't list. A frame is
+//! first frame is `Reap` ends every terminal whose key it doesn't list; one whose first frame is
+//! `Snapshot` gets a terminal's recent output, leaving its viewer attached. A frame is
 //! `u32 length, u8 kind, payload`. Nothing here knows about Laravel or Tauri.
 
 use std::collections::{HashMap, VecDeque};
@@ -75,16 +76,39 @@ pub enum ToHost {
         protocol: u32,
         keep: Vec<String>,
     },
+    /// The first frame of a connection that only reads the terminal at `key`: its recent output follows
+    /// the answer as one bytes frame. Never starts a terminal, and leaves its viewer attached.
+    Snapshot {
+        token: String,
+        protocol: u32,
+        key: String,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 #[serde(tag = "t")]
 pub enum FromHost {
-    Attached { started: bool },
-    Refused { reason: String },
-    Exited { code: i32 },
-    Killed { was_running: bool },
-    Reaped { ended: Vec<String> },
+    Attached {
+        started: bool,
+    },
+    Refused {
+        reason: String,
+    },
+    Exited {
+        code: i32,
+    },
+    Killed {
+        was_running: bool,
+    },
+    Reaped {
+        ended: Vec<String>,
+    },
+    /// `written` counts every byte the terminal ever printed, so a reader can tell what is new since an
+    /// earlier snapshot even after the recent output has moved on. Not running: no bytes follow.
+    Snapshot {
+        running: bool,
+        written: u64,
+    },
 }
 
 pub fn frame(kind: u8, payload: &[u8]) -> Vec<u8> {
@@ -113,6 +137,7 @@ fn read_frame(reader: &mut impl Read) -> io::Result<(u8, Vec<u8>)> {
 
 struct Session {
     recent: VecDeque<u8>,
+    written: u64,
     probes: Probes,
     master: Box<dyn MasterPty + Send>,
     input: Sender<Vec<u8>>,
@@ -247,6 +272,17 @@ fn handle(host: &Shared, stream: TcpStream, token: &str) -> io::Result<()> {
         let ended = reap(host, &keep);
         return writer.write_all(&json_frame(&FromHost::Reaped { ended }));
     }
+    if let Some(ToHost::Snapshot {
+        token: given,
+        protocol,
+        key,
+    }) = first
+    {
+        if !admitted(&given, protocol, token, &mut writer)? {
+            return Ok(());
+        }
+        return snapshot(host, &key, &mut writer);
+    }
     let Some(ToHost::Attach {
         token: given,
         protocol,
@@ -309,6 +345,23 @@ fn kill(host: &Shared, key: &str) -> bool {
         }
         None => false,
     }
+}
+
+/// Answers with the terminal's recent output, copied under the lock and written after it.
+fn snapshot(host: &Shared, key: &str, writer: &mut TcpStream) -> io::Result<()> {
+    let copied = lock(host)
+        .sessions
+        .get_mut(key)
+        .map(|session| (session.written, session.recent.make_contiguous().to_vec()));
+
+    let Some((written, recent)) = copied else {
+        return writer.write_all(&json_frame(&FromHost::Snapshot {
+            running: false,
+            written: 0,
+        }));
+    };
+    writer.write_all(&json_frame(&FromHost::Snapshot { running: true, written }))?;
+    writer.write_all(&frame(KIND_BYTES, &recent))
 }
 
 /// Ends every terminal whose key isn't in `keep`, and names them.
@@ -440,6 +493,7 @@ fn spawn(host: &Shared, key: &str, shell: &Shell, cols: u16, rows: u16) -> io::R
             };
 
             session.recent.extend(output);
+            session.written += output.len() as u64;
             let over = session.recent.len().saturating_sub(SCROLLBACK);
             session.recent.drain(..over);
 
@@ -471,6 +525,7 @@ fn spawn(host: &Shared, key: &str, shell: &Shell, cols: u16, rows: u16) -> io::R
 
     Ok(Session {
         recent: VecDeque::new(),
+        written: 0,
         probes: Probes::default(),
         master: pair.master,
         input,
