@@ -1,3 +1,5 @@
+use std::process::ExitCode;
+
 use app::services::app_window::AppWindow;
 use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
@@ -5,18 +7,23 @@ use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-fn main() {
+fn main() -> ExitCode {
     if let Some(info_file) = app::services::terminal_host::requested() {
         app::services::terminal_host::run(&info_file);
-        return;
+        return ExitCode::SUCCESS;
     }
     if app::mcp::bridge::hook_requested() {
         app::mcp::bridge::run_session_hook();
-        return;
+        return ExitCode::SUCCESS;
     }
     if app::mcp::bridge::requested() {
         app::mcp::bridge::run();
-        return;
+        return ExitCode::SUCCESS;
+    }
+
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if app::desktop::is_migrate_request(&arguments) {
+        return app::configure().run();
     }
 
     let builder = tauri::Builder::default();
@@ -25,6 +32,7 @@ fn main() {
 
     builder
         .setup(|app| {
+            app::desktop::migrate_database()?;
             let server = tauri::async_runtime::block_on(app::desktop::serve(app_window(app.handle())))
                 .map_err(|error| error.to_string())?;
             let url = server.bootstrap_url().parse()?;
@@ -38,6 +46,7 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("tri-code failed to start");
+    ExitCode::SUCCESS
 }
 
 const WINDOW: &str = "main";
