@@ -1,8 +1,8 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    agent_registrations, environment_checks, environment_folders, environments, git_commits, git_staged_files,
-    git_status, open_project, project_logos, projects, settings, windows, workspace,
+    agent_registrations, environment_checks, environment_folders, environments, git_commits, git_diffs,
+    git_staged_files, git_status, open_project, project_logos, projects, settings, windows, workspace,
 };
 
 pub fn routes(route: &mut Router) {
@@ -24,6 +24,7 @@ pub fn routes(route: &mut Router) {
     route.post("/windows/{window}/git/staged", git_staged_files::store);
     route.delete("/windows/{window}/git/staged", git_staged_files::destroy);
     route.post("/windows/{window}/git/commits", git_commits::store);
+    route.get("/windows/{window}/git/diff", git_diffs::show);
     route.get("/projects/{project}/git", git_status::project);
     route.get("/projects/{project}/logos", project_logos::index);
     route.get("/projects/{project}/logo", project_logos::show);

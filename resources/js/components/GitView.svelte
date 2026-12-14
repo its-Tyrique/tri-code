@@ -1,4 +1,5 @@
 <script lang="ts">
+    import DiffPane from '@/components/DiffPane.svelte';
     import Button from '@/components/ui/Button.svelte';
     import {
         type Change,
@@ -27,10 +28,14 @@
     let actionError = $state<string | null>(null);
     let isBusy = $state(false);
     let message = $state('');
-    let selected = $state<string | null>(null);
+    let selected = $state<{ list: Side; path: string } | null>(null);
 
     const staged = $derived(status?.changes.filter((change) => change.staged) ?? []);
     const unstaged = $derived(status?.changes.filter((change) => change.unstaged) ?? []);
+    // The picked file while it is still in its list; once staged, committed or gone, nothing is.
+    const selectedChange = $derived(
+        selected && (selected.list === 'staged' ? staged : unstaged).find((change) => change.path === selected?.path),
+    );
     const canCommit = $derived(staged.length > 0 && message.trim() !== '' && !isBusy);
 
     // Only the latest read lands, so a slow one can't put back what an action just changed...
@@ -98,17 +103,13 @@
 {#snippet row(change: Change, side: Side)}
     {@const { letter, tone } = sideLetter(change, side)}
     {@const { folder, name } = splitPath(change.path)}
-    {@const key = `${side}:${change.path}`}
-    <li
-        class="group flex items-center gap-1 rounded-[5px] pr-0.5 hover:bg-accent {selected === key
-            ? 'bg-secondary'
-            : ''}"
-    >
+    {@const isSelected = selected?.list === side && selected.path === change.path}
+    <li class="group flex items-center gap-1 rounded-[5px] pr-0.5 hover:bg-accent {isSelected ? 'bg-secondary' : ''}">
         <button
             type="button"
             class="flex min-w-0 grow items-center gap-2 py-0.75 pl-1.5 text-left"
             title={change.from ? `${change.from} → ${change.path}` : change.path}
-            onclick={() => (selected = key)}
+            onclick={() => (selected = { list: side, path: change.path })}
         >
             <span class="w-3.5 shrink-0 text-center font-mono text-[11px] font-bold {tone}">{letter}</span>
             <span class="min-w-0 truncate font-mono text-[11px] text-foreground">
@@ -222,7 +223,11 @@
                     {/if}
                 </div>
             </div>
-            <div class="grid place-items-center p-4 text-muted-foreground">Select a file to see its diff.</div>
+            {#if selected && selectedChange && status}
+                <DiffPane {windowId} change={selectedChange} list={selected.list} {status} />
+            {:else}
+                <div class="grid place-items-center p-4 text-muted-foreground">Select a file to see its diff.</div>
+            {/if}
         </div>
     {/if}
 </div>

@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import { branchSummary, type Change, changeLabel, sideLetter, splitPath } from './git';
+import {
+    branchSummary,
+    type Change,
+    changeLabel,
+    type DiffLine,
+    diffSide,
+    sideLetter,
+    splitPath,
+    splitRows,
+} from './git';
 
 function change(code: string, path = 'a.rs'): Change {
     return { code, path, staged: code[0] !== ' ' && code[0] !== '?', unstaged: code[1] !== ' ' };
@@ -65,5 +74,36 @@ describe('splitPath', () => {
 
     test('a file at the top has no folder', () => {
         expect(splitPath('readme.md')).toEqual({ folder: '', name: 'readme.md' });
+    });
+});
+
+describe('diffSide', () => {
+    test('an untracked file in Changes is all new; the Staged list diffs the index', () => {
+        expect(diffSide(change('??'), 'unstaged')).toBe('untracked');
+        expect(diffSide(change(' M'), 'unstaged')).toBe('unstaged');
+        expect(diffSide(change('MM'), 'staged')).toBe('staged');
+    });
+});
+
+describe('splitRows', () => {
+    const line = (kind: DiffLine['kind'], text: string): DiffLine => ({ kind, old: null, new: null, text });
+
+    test('context sits on both sides, and removed lines face the added ones after them', () => {
+        const keep = line('context', 'keep');
+        const old = line('removed', 'old');
+        const one = line('added', 'one');
+        const two = line('added', 'two');
+
+        expect(splitRows([keep, old, one, two, keep])).toEqual([
+            { left: keep, right: keep },
+            { left: old, right: one },
+            { left: null, right: two },
+            { left: keep, right: keep },
+        ]);
+    });
+
+    test('a removal with nothing added leaves the right side empty', () => {
+        const gone = line('removed', 'gone');
+        expect(splitRows([gone])).toEqual([{ left: gone, right: null }]);
     });
 });
