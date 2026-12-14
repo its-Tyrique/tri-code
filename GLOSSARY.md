@@ -64,6 +64,10 @@ _Avoid_: Workspace (on its own, which is one of the four window spaces), project
 The footer under the Canvas: the open Project's branch and what has changed in it, and tri-code's version. Its other items come with their modules.
 _Avoid_: Status bar, footer.
 
+**Hold Hints**:
+While the Hotkey Modifier (⌘ on a Mac, Alt elsewhere) is held alone for 120 ms, a control's icon turns into its key in the same box: the sidebar toggle, Open project, Settings, New worktree (on the open repo's icon and its row action), the workspace numbers, the New Window `+`, and the focused Window's ×. Each Window a focus key lands on carries that key, large. The held modifier is left off the caps. A chord pressed inside the 120 ms runs as always and draws nothing; letting go hides them (`holdHints.ts`, `HoldFace.svelte`), as on main.
+_Avoid_: Cheat sheet, overlay, tooltip.
+
 **Terminal**:
 A shell or agent running in a PTY, owned by the Terminal Host and named by its Terminal Key.
 _Avoid_: Session, console, PTY (in UI text)

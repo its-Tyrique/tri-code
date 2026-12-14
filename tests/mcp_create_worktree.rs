@@ -142,6 +142,8 @@ async fn the_view_stays_when_the_agents_project_wasnt_on_screen(app: Application
 
 #[laravel::test]
 async fn a_branch_the_repo_has_is_checked_out_as_typed_with_the_saved_setup(app: Application) -> laravel::Result<()> {
+    // The setup script runs in a Terminal: on a host of the test's own, never the running app's...
+    app.swap(app::testing::terminal_host());
     let repo = repository("existing");
     git(&repo, &["branch", "feature"]);
     let (mut project, window) = agent_in(&repo, "claude").await?;

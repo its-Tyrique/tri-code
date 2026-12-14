@@ -155,3 +155,7 @@ The old app's other themes, density, corner and window styles, text size and cus
 
 As on main, a Project's row shows its own actions at its right end while it is hovered or holds focus, over a strip of `accent` so a branch label under them is covered rather than squeezed. Each is a 20px icon button, `muted-foreground`, turning `foreground` on `background` at 60% when hovered. A repo's row has New worktree (its title names the shortcut), Appearance and Remove; a Worktree's row has Finish (×). The right-click menu keeps them all.
 
+
+## Hold Hints
+
+Holding the Hotkey Modifier alone draws each control's key in place of its icon, with the `Shortcut` keycaps (`HoldFace.svelte`), so no control grows or moves. The held modifier is left off. A Window the focus keys reach carries its key at the large size (32px caps), centred over it. A new control that has a hotkey wraps its icon in `HoldFace`.

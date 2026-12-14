@@ -1,6 +1,7 @@
 <script lang="ts">
     import CommandIcon from '@/components/CommandIcon.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
+    import HoldFace from '@/components/HoldFace.svelte';
     import { shortcutFor } from '@/lib/shortcuts';
     import { openGitWindow, openWindow } from '@/lib/windows';
     import type { Command } from '@/types/workspace';
@@ -85,7 +86,7 @@
         onclick={() => (isOpen = !isOpen)}
         onkeydown={onButtonKeydown}
     >
-        <Plus size={14} />
+        <HoldFace keys={shortcutFor('newWindow')}><Plus size={14} /></HoldFace>
     </button>
     {#if isOpen}
         <div

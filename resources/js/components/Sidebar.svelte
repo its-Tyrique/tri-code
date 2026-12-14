@@ -7,6 +7,7 @@
     import Shortcut from '@/components/Shortcut.svelte';
     import { shortcutFor, shortcutLabel } from '@/lib/shortcuts';
     import RemoveDialog from '@/components/RemoveDialog.svelte';
+    import HoldFace from '@/components/HoldFace.svelte';
     import {
         ChevronDown,
         FolderOpen,
@@ -249,7 +250,9 @@
             aria-expanded={!collapsed}
             onclick={onToggle}
         >
-            {#if collapsed}<PanelLeftOpen size={14} />{:else}<PanelLeftClose size={14} />{/if}
+            <HoldFace keys={shortcutFor('sidebar')}>
+                {#if collapsed}<PanelLeftOpen size={14} />{:else}<PanelLeftClose size={14} />{/if}
+            </HoldFace>
         </button>
     </div>
 
@@ -294,7 +297,7 @@
                 title="Settings"
                 onclick={onOpenSettings}
             >
-                <Settings size={14} />
+                <HoldFace keys={shortcutFor('settings')}><Settings size={14} /></HoldFace>
             </button>
         </div>
     {:else}
@@ -406,7 +409,12 @@
                                                     <span class="shrink-0 text-[11px] text-warning">not found</span>
                                                 {/if}
                                             {:else}
-                                                <ProjectIcon {project} />
+                                                <HoldFace
+                                                    keys={shortcutFor('newWorktree')}
+                                                    when={project.id === openProjectId}
+                                                >
+                                                    <ProjectIcon {project} />
+                                                </HoldFace>
                                                 <span class="min-w-0 grow truncate">{project.name}</span>
                                                 {#if worktreesOf(project, allProjects).length > 0 && scans[project.id]?.branch}
                                                     <span
@@ -439,7 +447,9 @@
                                                     aria-label="New worktree of {project.name}"
                                                     onclick={() => onNewWorktree(project)}
                                                 >
-                                                    <GitBranchPlus size={13} />
+                                                    <HoldFace keys={shortcutFor('newWorktree')}>
+                                                        <GitBranchPlus size={13} />
+                                                    </HoldFace>
                                                 </button>
                                                 <button
                                                     class={rowAction}
@@ -480,7 +490,7 @@
                 class="flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
                 onclick={onOpenProject}
             >
-                <FolderOpen size={14} />Open project
+                <HoldFace keys={shortcutFor('openProject')}><FolderOpen size={14} /></HoldFace>Open project
                 <span class="ml-auto"><Shortcut keys={shortcutFor('openProject')} /></span>
             </button>
             <button
@@ -493,7 +503,7 @@
                 class="flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
                 onclick={onOpenSettings}
             >
-                <Settings size={14} />Settings
+                <HoldFace keys={shortcutFor('settings')}><Settings size={14} /></HoldFace>Settings
                 <span class="ml-auto"><Shortcut keys={shortcutFor('settings')} /></span>
             </button>
         </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { holdBlur, holdKeydown, holdKeyup } from '@/lib/hold.svelte';
     import Canvas from '@/components/Canvas.svelte';
     import NewWindowMenu from '@/components/NewWindowMenu.svelte';
     import NewWorktreeDialog from '@/components/NewWorktreeDialog.svelte';
@@ -124,6 +125,7 @@
 
     // Capture phase, so the shortcut reaches us before a focused Terminal types it...
     function onWindowKeydown(event: KeyboardEvent) {
+        holdKeydown(event);
         // ...but not from a dialog, where the Canvas's Windows are out of reach.
         const isOnCanvas = !(event.target instanceof Element && event.target.closest('dialog'));
         // In a text field ⌘ arrows move the caret and ⌘↵ is the field's own; a Terminal's textarea is not one.
@@ -170,7 +172,7 @@
     }
 </script>
 
-<svelte:window onkeydowncapture={onWindowKeydown} />
+<svelte:window onkeydowncapture={onWindowKeydown} onkeyupcapture={holdKeyup} onblur={holdBlur} />
 
 <svelte:head>
     <title>{openProject ? `${openProject.name} · ${name}` : name}</title>
