@@ -109,27 +109,183 @@ fn read_head(head: &str, status: &mut GitStatus) {
 
 /// The status of `folder` on `environment`. An error is git's own message, such as the folder not
 /// being a repository, or why the Environment couldn't run it.
-///
-/// git runs under `sh -c`, which prints a marker first: over ssh the remote login shell's rc files
-/// may print before git does, and anything before the marker is theirs, not a changed file.
 pub async fn status(environment: &Environment, folder: &str) -> Result<GitStatus, String> {
-    let result = execution::run(
-        environment,
-        &["sh", "-c", SCRIPT, "sh", folder],
-        Duration::from_secs(10),
-    )
-    .await
-    .map_err(|Unreachable(message)| message)?;
+    let output = read(environment, folder, &["status", "--porcelain=v1", "-b", "-z"], false).await?;
+    Ok(parse(&output))
+}
 
-    if !result.successful() {
+/// Which side of a file a diff shows.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, serde::Deserialize, laravel::prelude::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    /// What is staged, against HEAD.
+    Staged,
+    /// The working tree against what is staged.
+    Unstaged,
+    /// A file git doesn't track yet: all of it is new.
+    Untracked,
+}
+
+/// The diff of one file's `side`; `from` is where a staged rename came from.
+pub async fn diff(
+    environment: &Environment,
+    folder: &str,
+    path: &str,
+    from: Option<&str>,
+    side: Side,
+) -> Result<FileDiff, String> {
+    let mut arguments = vec!["diff", "--no-color", "--no-ext-diff"];
+    match (side, from) {
+        (Side::Untracked, _) => arguments.extend(["--no-index", "--", "/dev/null", path]),
+        (Side::Staged, Some(from)) => arguments.extend(["--cached", "-M", "--", from, path]),
+        (Side::Staged, None) => arguments.extend(["--cached", "--", path]),
+        (Side::Unstaged, _) => arguments.extend(["--", path]),
+    }
+    // `--no-index` exits 1 when the files differ, which for a new file they always do...
+    let output = read(environment, folder, &arguments, side == Side::Untracked).await?;
+    Ok(parse_diff(&output, LINE_LIMIT))
+}
+
+/// The most diff lines sent to the page; past it the diff is cut off with a note.
+pub const LINE_LIMIT: usize = 5_000;
+
+/// One file's diff, parsed for drawing.
+#[derive(Debug, Serialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct FileDiff {
+    /// git called it binary: there are no lines to show.
+    pub binary: bool,
+    pub hunks: Vec<Hunk>,
+    pub added: usize,
+    pub removed: usize,
+    /// The diff's lines in all, when there were more than were sent.
+    pub cut_off_at: Option<usize>,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Hunk {
+    /// The `@@ -a,b +c,d @@` line, with the function git names after it.
+    pub header: String,
+    pub lines: Vec<Line>,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Line {
+    pub kind: LineKind,
+    /// The line's number before and after; a removed line has no new number, an added one no old.
+    pub old: Option<u32>,
+    pub new: Option<u32>,
+    pub text: String,
+}
+
+#[derive(Debug, Serialize, PartialEq, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub enum LineKind {
+    Context,
+    Added,
+    Removed,
+}
+
+/// Parses `git diff` output into hunks, sending at most `limit` lines; the counts cover them all.
+pub fn parse_diff(output: &str, limit: usize) -> FileDiff {
+    let mut diff = FileDiff::default();
+    let (mut old, mut new) = (0u32, 0u32);
+    let mut total = 0usize;
+
+    for raw in output.lines() {
+        if let Some(header) = raw.strip_prefix("@@ ") {
+            (old, new) = hunk_starts(header);
+            total += 1;
+            if total <= limit {
+                diff.hunks.push(Hunk {
+                    header: raw.to_owned(),
+                    lines: Vec::new(),
+                });
+            }
+            continue;
+        }
+        if diff.hunks.is_empty() && total == 0 {
+            if raw.starts_with("Binary files ") || raw == "GIT binary patch" {
+                diff.binary = true;
+            }
+            continue;
+        }
+
+        let (kind, text) = match raw.split_at_checked(1) {
+            Some(("+", text)) => (LineKind::Added, text),
+            Some(("-", text)) => (LineKind::Removed, text),
+            Some((" ", text)) => (LineKind::Context, text),
+            None => (LineKind::Context, ""),
+            _ => continue,
+        };
+        let line = Line {
+            kind,
+            old: (kind != LineKind::Added).then_some(old),
+            new: (kind != LineKind::Removed).then_some(new),
+            text: text.to_owned(),
+        };
+        match kind {
+            LineKind::Added => {
+                diff.added += 1;
+                new += 1;
+            }
+            LineKind::Removed => {
+                diff.removed += 1;
+                old += 1;
+            }
+            LineKind::Context => {
+                old += 1;
+                new += 1;
+            }
+        }
+        total += 1;
+        if total <= limit
+            && let Some(hunk) = diff.hunks.last_mut()
+        {
+            hunk.lines.push(line);
+        }
+    }
+
+    if total > limit {
+        diff.cut_off_at = Some(total);
+    }
+    diff
+}
+
+/// The first old and new line numbers of `-a,b +c,d @@`.
+fn hunk_starts(header: &str) -> (u32, u32) {
+    let start = |mark: char| {
+        header
+            .split(' ')
+            .find_map(|part| part.strip_prefix(mark))
+            .and_then(|range| range.split(',').next())
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0)
+    };
+    (start('-'), start('+'))
+}
+
+/// Runs `git -C <folder> <arguments>` and gives what it printed. An exit of 1 counts as success
+/// when `one_is_ok`. git runs under `sh -c`, which prints a marker first: over ssh the remote login
+/// shell's rc files may print before git does, and anything before the marker is theirs.
+async fn read(environment: &Environment, folder: &str, arguments: &[&str], one_is_ok: bool) -> Result<String, String> {
+    let mut command = vec!["sh", "-c", SCRIPT, "sh", folder];
+    command.extend_from_slice(arguments);
+
+    let result = execution::run(environment, &command, Duration::from_secs(10))
+        .await
+        .map_err(|Unreachable(message)| message)?;
+    if !result.successful() && !(one_is_ok && result.exit_code() == Some(1)) {
         return Err(execution::failure_message(&result, "git"));
     }
     let output = result.output();
-    let answer = output.find(MARKER).map_or("", |start| &output[start + MARKER.len()..]);
-    Ok(parse(answer))
+    Ok(output
+        .find(MARKER)
+        .map_or("", |start| &output[start + MARKER.len()..])
+        .to_owned())
 }
 
-const SCRIPT: &str = r#"printf '\000tri-code-git\000' && exec git -C "$1" status --porcelain=v1 -b -z"#;
+const SCRIPT: &str = r#"dir=$1; shift; printf '\000tri-code-git\000' && exec git -C "$dir" "$@""#;
 const MARKER: &str = "\0tri-code-git\0";
 
 /// Stages `paths`, or every change when there are none: new, changed and deleted files alike.
@@ -262,5 +418,58 @@ mod tests {
 
         assert_eq!(with_paths(&["add", "-A"], &paths), ["add", "-A", "--", "-n", "a.rs"]);
         assert_eq!(with_paths(&["add", "-A"], &[]), ["add", "-A"]);
+    }
+
+    const DIFF: &str = "diff --git a/a.rs b/a.rs\nindex 1..2 100644\n--- a/a.rs\n+++ b/a.rs\n@@ -3,3 +3,4 @@ fn main() {\n keep\n-old\n+new\n+more\n \n\\ No newline at end of file\n";
+
+    #[test]
+    fn a_diff_is_read_into_numbered_lines() {
+        let diff = parse_diff(DIFF, LINE_LIMIT);
+        let lines: Vec<_> = diff.hunks[0]
+            .lines
+            .iter()
+            .map(|line| (line.kind, line.old, line.new, line.text.as_str()))
+            .collect();
+
+        assert_eq!(diff.hunks[0].header, "@@ -3,3 +3,4 @@ fn main() {");
+        assert_eq!(
+            lines,
+            [
+                (LineKind::Context, Some(3), Some(3), "keep"),
+                (LineKind::Removed, Some(4), None, "old"),
+                (LineKind::Added, None, Some(4), "new"),
+                (LineKind::Added, None, Some(5), "more"),
+                (LineKind::Context, Some(5), Some(6), ""),
+            ]
+        );
+        assert_eq!((diff.added, diff.removed), (2, 1));
+        assert!(!diff.binary);
+        assert_eq!(diff.cut_off_at, None);
+    }
+
+    #[test]
+    fn a_binary_file_has_no_lines() {
+        let diff = parse_diff(
+            "diff --git a/i.png b/i.png\nBinary files a/i.png and b/i.png differ\n",
+            LINE_LIMIT,
+        );
+
+        assert!(diff.binary);
+        assert!(diff.hunks.is_empty());
+    }
+
+    #[test]
+    fn a_long_diff_is_cut_off_but_counted_whole() {
+        let diff = parse_diff(DIFF, 3);
+
+        assert_eq!(diff.hunks[0].lines.len(), 2);
+        assert_eq!(diff.cut_off_at, Some(6));
+        assert_eq!((diff.added, diff.removed), (2, 1));
+    }
+
+    #[test]
+    fn a_new_files_hunk_starts_at_zero_before() {
+        assert_eq!(hunk_starts("-0,0 +1,3 @@"), (0, 1));
+        assert_eq!(hunk_starts("-1 +1 @@"), (1, 1));
     }
 }

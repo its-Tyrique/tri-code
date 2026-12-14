@@ -222,3 +222,86 @@ async fn only_a_git_window_stages_or_commits(app: Application) -> laravel::Resul
         .assert_not_found();
     Ok(())
 }
+
+#[laravel::test]
+async fn a_changed_file_shows_its_working_tree_diff(app: Application) -> laravel::Result<()> {
+    let folder = repository("diff-unstaged");
+    std::fs::write(folder.join("readme.md"), "hello\nworld").unwrap();
+    let window = git_window(&app, &folder).await?;
+
+    app.get(format!("/windows/{}/git/diff?path=readme.md&side=unstaged", window.id))
+        .await
+        .assert_ok()
+        .assert_json_path("binary", false)
+        .assert_json_path("added", 2)
+        .assert_json_path("removed", 1)
+        .assert_json_path("hunks.0.lines.0.kind", "removed")
+        .assert_json_path("hunks.0.lines.0.text", "hello")
+        .assert_json_path("hunks.0.lines.2.kind", "added")
+        .assert_json_path("hunks.0.lines.2.new", 2);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_staged_file_shows_what_is_staged(app: Application) -> laravel::Result<()> {
+    let folder = repository("diff-staged");
+    std::fs::write(folder.join("readme.md"), "staged").unwrap();
+    git(&folder, &["add", "readme.md"]);
+    std::fs::write(folder.join("readme.md"), "staged and more").unwrap();
+    let window = git_window(&app, &folder).await?;
+
+    app.get(format!("/windows/{}/git/diff?path=readme.md&side=staged", window.id))
+        .await
+        .assert_ok()
+        .assert_json_path("hunks.0.lines.1.text", "staged");
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_untracked_file_is_all_new(app: Application) -> laravel::Result<()> {
+    let folder = repository("diff-untracked");
+    std::fs::write(folder.join("new file.md"), "one\ntwo\n").unwrap();
+    let window = git_window(&app, &folder).await?;
+
+    app.get(format!(
+        "/windows/{}/git/diff?path=new%20file.md&side=untracked",
+        window.id
+    ))
+    .await
+    .assert_ok()
+    .assert_json_path("added", 2)
+    .assert_json_path("removed", 0)
+    .assert_json_path("hunks.0.lines.1.text", "two");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_staged_rename_diffs_against_where_it_came_from(app: Application) -> laravel::Result<()> {
+    let folder = repository("diff-rename");
+    git(&folder, &["mv", "readme.md", "about.md"]);
+    let window = git_window(&app, &folder).await?;
+
+    app.get(format!(
+        "/windows/{}/git/diff?path=about.md&from=readme.md&side=staged",
+        window.id
+    ))
+    .await
+    .assert_ok()
+    .assert_json_path("added", 0)
+    .assert_json_path("removed", 0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_binary_file_says_so(app: Application) -> laravel::Result<()> {
+    let folder = repository("diff-binary");
+    std::fs::write(folder.join("icon.bin"), [0u8, 159, 146, 150, 0, 1]).unwrap();
+    let window = git_window(&app, &folder).await?;
+
+    app.get(format!("/windows/{}/git/diff?path=icon.bin&side=untracked", window.id))
+        .await
+        .assert_ok()
+        .assert_json_path("binary", true)
+        .assert_json_count_at("hunks", 0);
+    Ok(())
+}

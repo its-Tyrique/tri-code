@@ -50,6 +50,96 @@ export function commit(windowId: number, message: string): Promise<GitStatus> {
     return sendJson('POST', `/windows/${windowId}/git/commits`, { message }, 'The commit failed');
 }
 
+/** Which side of a file a diff shows; an untracked file is all new. */
+export type DiffSide = 'staged' | 'unstaged' | 'untracked';
+
+/** One file's diff, parsed on the server (`FileDiff` in `src/services/git.rs`). */
+export interface FileDiff {
+    binary: boolean;
+    hunks: Hunk[];
+    added: number;
+    removed: number;
+    /** The diff's lines in all, when only the first 5,000 came. */
+    cutOffAt: number | null;
+}
+
+export interface Hunk {
+    header: string;
+    lines: DiffLine[];
+}
+
+export interface DiffLine {
+    kind: 'context' | 'added' | 'removed';
+    old: number | null;
+    new: number | null;
+    text: string;
+}
+
+/** The side to diff for a change in a list: the Changes list's untracked file is all new. */
+export function diffSide(change: Change, list: 'staged' | 'unstaged'): DiffSide {
+    if (list === 'staged') return 'staged';
+    return change.code === '??' ? 'untracked' : 'unstaged';
+}
+
+/** Reads one file's diff. */
+export async function fetchDiff(windowId: number, change: Change, side: DiffSide): Promise<FileDiff> {
+    const query = new URLSearchParams({ path: change.path, side });
+    if (side === 'staged' && change.from) query.set('from', change.from);
+    const response = await fetch(`/windows/${windowId}/git/diff?${query}`, { headers: { Accept: 'application/json' } });
+    if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.message ?? `The diff could not be read (${response.status}).`);
+    }
+    return response.json();
+}
+
+/** A row of a Split diff: the line before on the left, after on the right; null leaves a gap. */
+export interface SplitRow {
+    left: DiffLine | null;
+    right: DiffLine | null;
+}
+
+/** Lays a hunk out side by side: context on both sides, each run of removed lines beside the added ones that follow it. */
+export function splitRows(lines: DiffLine[]): SplitRow[] {
+    const rows: SplitRow[] = [];
+    let removed: DiffLine[] = [];
+    let added: DiffLine[] = [];
+    const flush = () => {
+        for (let i = 0; i < Math.max(removed.length, added.length); i++) {
+            rows.push({ left: removed[i] ?? null, right: added[i] ?? null });
+        }
+        removed = [];
+        added = [];
+    };
+
+    for (const line of lines) {
+        if (line.kind === 'removed') {
+            if (added.length > 0) flush();
+            removed.push(line);
+        } else if (line.kind === 'added') {
+            added.push(line);
+        } else {
+            flush();
+            rows.push({ left: line, right: line });
+        }
+    }
+    flush();
+    return rows;
+}
+
+export type DiffLayout = 'unified' | 'split';
+
+const layoutKey = 'tri-code.diffLayout';
+
+/** The Unified or Split choice, kept on this machine. */
+export function savedDiffLayout(): DiffLayout {
+    return localStorage.getItem(layoutKey) === 'split' ? 'split' : 'unified';
+}
+
+export function saveDiffLayout(layout: DiffLayout) {
+    localStorage.setItem(layoutKey, layout);
+}
+
 /** Reads a Project's branch and changes, for the status line. */
 export function fetchProjectGitStatus(projectId: number): Promise<GitStatus> {
     return readStatus(`/projects/${projectId}/git`);
