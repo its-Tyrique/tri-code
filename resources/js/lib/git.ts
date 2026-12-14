@@ -8,6 +8,8 @@ export interface GitStatus {
     ahead: number;
     behind: number;
     changes: Change[];
+    /** A rebase or merge a pull stopped on a conflict, waiting for Continue or Abort. */
+    operation: 'rebase' | 'merge' | null;
 }
 
 export interface Change {
@@ -18,6 +20,8 @@ export interface Change {
     from?: string;
     staged: boolean;
     unstaged: boolean;
+    /** Stopped on a conflict: in neither list until it is resolved and staged. */
+    conflicted: boolean;
 }
 
 /** Reads a URL that answers with a GitStatus. A failed read rejects with the message the server gave. */
@@ -64,6 +68,82 @@ export function discard(windowId: number, path: string): Promise<{ status: GitSt
 /** Puts a discarded file back; answers with the status after. */
 export function undoDiscard(windowId: number, saved: Saved): Promise<GitStatus> {
     return sendJson('DELETE', `/windows/${windowId}/git/discards`, saved, 'The file could not be put back');
+}
+
+/** A remote the branch can be pushed to. */
+export interface Remote {
+    name: string;
+    url: string;
+}
+
+/** The remotes, and how many commits on HEAD no remote has yet. */
+export async function fetchRemotes(windowId: number): Promise<{ remotes: Remote[]; unpushed: number }> {
+    const response = await fetch(`/windows/${windowId}/git/remotes`, { headers: { Accept: 'application/json' } });
+    if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.message ?? `The remotes could not be read (${response.status}).`);
+    }
+    return response.json();
+}
+
+/** Pushes to the upstream, or to `remote`, which becomes the upstream; answers with the status after. */
+export function push(windowId: number, remote?: string): Promise<GitStatus> {
+    return sendJson('POST', `/windows/${windowId}/git/pushes`, { remote }, 'The push failed');
+}
+
+export type PullMode = 'rebase' | 'merge' | 'fast_forward_only';
+
+export interface PullOptions {
+    mode: PullMode;
+    autostash: boolean;
+}
+
+/** Pulls the upstream in; a conflict rejects with git's message and leaves the operation stopped. */
+export function pull(windowId: number, options: PullOptions): Promise<GitStatus> {
+    return sendJson('POST', `/windows/${windowId}/git/pulls`, options, 'The pull failed');
+}
+
+/** Fetches from the remote so the count to pull is current; answers with the status after. */
+export function fetchUpstream(windowId: number): Promise<GitStatus> {
+    return sendJson('POST', `/windows/${windowId}/git/fetches`, {}, 'The fetch failed');
+}
+
+/** Continues the stopped rebase or merge. */
+export function continueOperation(windowId: number): Promise<GitStatus> {
+    return sendJson('PATCH', `/windows/${windowId}/git/operation`, {}, 'It could not continue');
+}
+
+/** Aborts the stopped rebase or merge. */
+export function abortOperation(windowId: number): Promise<GitStatus> {
+    return sendJson('DELETE', `/windows/${windowId}/git/operation`, {}, 'It could not abort');
+}
+
+const pullKey = 'tri-code.pullOptions';
+
+/** How Pull pulls, kept on this machine: rebase with autostash to start. */
+export function savedPullOptions(): PullOptions {
+    try {
+        const saved = JSON.parse(localStorage.getItem(pullKey) ?? '{}');
+        const modes: PullMode[] = ['rebase', 'merge', 'fast_forward_only'];
+        return {
+            mode: modes.includes(saved.mode) ? saved.mode : 'rebase',
+            autostash: saved.autostash !== false,
+        };
+    } catch {
+        return { mode: 'rebase', autostash: true };
+    }
+}
+
+export function savePullOptions(options: PullOptions) {
+    localStorage.setItem(pullKey, JSON.stringify(options));
+}
+
+/** The step the flow lights next: pull what came in first, then push what is here. */
+export function nextStep(status: GitStatus): 'pull' | 'push' | null {
+    if (status.operation) return null;
+    if (status.behind > 0) return 'pull';
+    if (status.ahead > 0 || (status.upstream === null && status.branch !== 'HEAD (detached)')) return 'push';
+    return null;
 }
 
 /** Which side of a file a diff shows; an untracked file is all new. */

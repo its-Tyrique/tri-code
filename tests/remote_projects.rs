@@ -437,7 +437,7 @@ async fn a_remote_projects_git_status_is_read_over_ssh(app: Application) -> lara
         .assert_json_count_at("changes", 1)
         .assert_json_path("changes.0.path", "notes.txt");
     assert!(
-        last_ssh_call("pi@git.lan").contains("git -C"),
+        last_ssh_call("pi@git.lan").contains("git status --porcelain"),
         "git ran on the Environment"
     );
     Ok(())

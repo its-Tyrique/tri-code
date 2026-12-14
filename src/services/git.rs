@@ -19,6 +19,15 @@ pub struct GitStatus {
     pub ahead: u32,
     pub behind: u32,
     pub changes: Vec<Change>,
+    /// A rebase or merge a pull stopped on a conflict, waiting for Continue or Abort.
+    pub operation: Option<Operation>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub enum Operation {
+    Rebase,
+    Merge,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -34,18 +43,22 @@ pub struct Change {
     pub staged: bool,
     /// The file has changes in the working tree that aren't staged, or is untracked.
     pub unstaged: bool,
+    /// A pull stopped on a conflict in this file: it is neither staged nor unstaged until resolved.
+    pub conflicted: bool,
 }
 
 impl Change {
     fn new(code: &str, path: &str, from: Option<&str>) -> Self {
         let mut letters = code.chars();
         let (index, tree) = (letters.next().unwrap_or(' '), letters.next().unwrap_or(' '));
+        let conflicted = matches!(code, "DD" | "AU" | "UD" | "UA" | "DU" | "AA" | "UU");
         Change {
             code: code.to_owned(),
             path: path.to_owned(),
             from: from.map(str::to_owned),
-            staged: !matches!(index, ' ' | '?' | '!'),
-            unstaged: tree != ' ',
+            staged: !conflicted && !matches!(index, ' ' | '?' | '!'),
+            unstaged: !conflicted && tree != ' ',
+            conflicted,
         }
     }
 }
@@ -59,6 +72,7 @@ pub fn parse(output: &str) -> GitStatus {
         ahead: 0,
         behind: 0,
         changes: Vec::new(),
+        operation: None,
     };
     let mut entries = output.split('\0').filter(|entry| !entry.is_empty());
 
@@ -110,9 +124,29 @@ fn read_head(head: &str, status: &mut GitStatus) {
 /// The status of `folder` on `environment`. An error is git's own message, such as the folder not
 /// being a repository, or why the Environment couldn't run it.
 pub async fn status(environment: &Environment, folder: &str) -> Result<GitStatus, String> {
-    let output = read(environment, folder, &["status", "--porcelain=v1", "-b", "-z"], false).await?;
-    Ok(parse(&output))
+    let output = run(environment, &["sh", "-c", STATUS, "sh", folder], None, 10, false).await?;
+    let (changes, operation) = output.split_once(OPERATION).unwrap_or((&output, ""));
+
+    let mut status = parse(changes);
+    status.operation = match operation {
+        "rebase" => Some(Operation::Rebase),
+        "merge" => Some(Operation::Merge),
+        _ => None,
+    };
+    Ok(status)
 }
+
+/// The status, then whether a rebase or merge is stopped part way.
+const STATUS: &str = r#"cd "$1" || exit 1
+printf '\000tri-code-git\000'
+git status --porcelain=v1 -b -z || exit
+printf '\000tri-code-op\000'
+if [ -d "$(git rev-parse --git-path rebase-merge)" ] || [ -d "$(git rev-parse --git-path rebase-apply)" ]; then
+  printf rebase
+elif git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+  printf merge
+fi"#;
+const OPERATION: &str = "\0tri-code-op\0";
 
 /// Which side of a file a diff shows.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, serde::Deserialize, laravel::prelude::Enum)]
@@ -265,14 +299,39 @@ fn hunk_starts(header: &str) -> (u32, u32) {
     (start('-'), start('+'))
 }
 
-/// Runs `git -C <folder> <arguments>` and gives what it printed. An exit of 1 counts as success
-/// when `one_is_ok`. git runs under `sh -c`, which prints a marker first: over ssh the remote login
-/// shell's rc files may print before git does, and anything before the marker is theirs.
+/// Runs `git -C <folder> <arguments>` for at most 10s and gives what it printed; an exit of 1
+/// counts as success when `one_is_ok`.
 async fn read(environment: &Environment, folder: &str, arguments: &[&str], one_is_ok: bool) -> Result<String, String> {
     let mut command = vec!["sh", "-c", SCRIPT, "sh", folder];
     command.extend_from_slice(arguments);
+    run(environment, &command, None, 10, one_is_ok).await
+}
 
-    let result = execution::run(environment, &command, Duration::from_secs(10))
+/// Runs `git -C <folder> <arguments>` for at most `seconds`, `input` on its stdin; an error is git's
+/// own message, or why it couldn't run.
+async fn git(
+    environment: &Environment,
+    folder: &str,
+    arguments: &[&str],
+    input: Option<&str>,
+    seconds: u64,
+) -> Result<(), String> {
+    let mut command = vec!["sh", "-c", SCRIPT, "sh", folder];
+    command.extend_from_slice(arguments);
+    run(environment, &command, input, seconds, false).await.map(|_| ())
+}
+
+/// Runs a script that prints the marker first and gives what came after it. git runs under `sh -c`
+/// because over ssh the remote login shell's rc files may print before git does, and anything
+/// before the marker is theirs. git never asks for a password at a terminal: there is none to type in.
+async fn run(
+    environment: &Environment,
+    command: &[&str],
+    input: Option<&str>,
+    seconds: u64,
+    one_is_ok: bool,
+) -> Result<String, String> {
+    let result = execution::run_with_input(environment, command, input, Duration::from_secs(seconds))
         .await
         .map_err(|Unreachable(message)| message)?;
     if !result.successful() && !(one_is_ok && result.exit_code() == Some(1)) {
@@ -285,7 +344,8 @@ async fn read(environment: &Environment, folder: &str, arguments: &[&str], one_i
         .to_owned())
 }
 
-const SCRIPT: &str = r#"dir=$1; shift; printf '\000tri-code-git\000' && exec git -C "$dir" "$@""#;
+const SCRIPT: &str =
+    r#"dir=$1; shift; export GIT_TERMINAL_PROMPT=0; printf '\000tri-code-git\000' && exec git -C "$dir" "$@""#;
 const MARKER: &str = "\0tri-code-git\0";
 
 /// Stages `paths`, or every change when there are none: new, changed and deleted files alike.
@@ -372,6 +432,128 @@ const RESTORE: &str = r#"cd "$1" || exit 1
 if [ -z "$3" ]; then exec rm -f -- "$2"; fi
 mkdir -p -- "$(dirname -- "$2")" && git cat-file blob "$3" > "$2""#;
 
+/// A remote a branch can be pushed to.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Remote {
+    pub name: String,
+    /// Where it fetches from.
+    pub url: String,
+}
+
+/// The remotes, for the Push drawer, and how many commits on HEAD no remote has yet.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Remotes {
+    pub remotes: Vec<Remote>,
+    pub unpushed: u32,
+}
+
+pub async fn remotes(environment: &Environment, folder: &str) -> Result<Remotes, String> {
+    let listed = read(environment, folder, &["remote", "-v"], false).await?;
+    // A branch with no commits yet has nothing to count...
+    let unpushed = read(
+        environment,
+        folder,
+        &["rev-list", "--count", "HEAD", "--not", "--remotes"],
+        false,
+    )
+    .await
+    .ok()
+    .and_then(|count| count.trim().parse().ok())
+    .unwrap_or(0);
+
+    Ok(Remotes {
+        remotes: parse_remotes(&listed),
+        unpushed,
+    })
+}
+
+/// Parses `git remote -v`: a fetch and a push line per remote; the fetch URL is the one kept.
+pub fn parse_remotes(output: &str) -> Vec<Remote> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let (name, rest) = line.split_once('\t')?;
+            let url = rest.strip_suffix(" (fetch)")?;
+            Some(Remote {
+                name: name.to_owned(),
+                url: url.to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// Pushes the branch to its upstream, or to `remote` under the same name, which becomes its upstream.
+pub async fn push(environment: &Environment, folder: &str, remote: Option<&str>) -> Result<(), String> {
+    match remote {
+        Some(remote) => {
+            git(
+                environment,
+                folder,
+                &["push", "--quiet", "-u", remote, "HEAD"],
+                None,
+                120,
+            )
+            .await
+        }
+        None => git(environment, folder, &["push", "--quiet"], None, 120).await,
+    }
+}
+
+/// How a pull brings the upstream's commits in.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, serde::Deserialize, laravel::prelude::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum PullMode {
+    Rebase,
+    Merge,
+    FastForwardOnly,
+}
+
+/// Pulls the upstream in. With `autostash`, uncommitted changes are set aside and put back after.
+/// A conflict leaves the rebase or merge stopped, for Continue or Abort; git says so as an error.
+pub async fn pull(environment: &Environment, folder: &str, mode: PullMode, autostash: bool) -> Result<(), String> {
+    // core.editor=true: a merge commit takes its default message rather than waiting on an editor...
+    let mut arguments = vec!["-c", "core.editor=true", "pull", "--quiet"];
+    arguments.extend(match mode {
+        PullMode::Rebase => &["--rebase"][..],
+        PullMode::Merge => &["--no-rebase", "--no-edit"][..],
+        PullMode::FastForwardOnly => &["--ff-only"][..],
+    });
+    if autostash {
+        arguments.push("--autostash");
+    }
+    git(environment, folder, &arguments, None, 120).await
+}
+
+/// Fetches the upstream's remote, so the count of commits to pull is current.
+pub async fn fetch(environment: &Environment, folder: &str) -> Result<(), String> {
+    git(environment, folder, &["fetch", "--quiet"], None, 60).await
+}
+
+/// Continues the stopped rebase or merge once its conflicts are resolved and staged.
+pub async fn continue_operation(environment: &Environment, folder: &str, operation: Operation) -> Result<(), String> {
+    let command = match operation {
+        Operation::Rebase => "rebase",
+        Operation::Merge => "merge",
+    };
+    git(
+        environment,
+        folder,
+        &["-c", "core.editor=true", command, "--continue"],
+        None,
+        60,
+    )
+    .await
+}
+
+/// Abandons the stopped rebase or merge, putting the branch back as it was before the pull.
+pub async fn abort_operation(environment: &Environment, folder: &str, operation: Operation) -> Result<(), String> {
+    let command = match operation {
+        Operation::Rebase => "rebase",
+        Operation::Merge => "merge",
+    };
+    git(environment, folder, &[command, "--abort"], None, 60).await
+}
+
 /// The arguments, then `--` and the paths, so no path is read as an option.
 fn with_paths<'a>(arguments: &[&'a str], paths: &'a [String]) -> Vec<&'a str> {
     let mut all = arguments.to_vec();
@@ -380,26 +562,6 @@ fn with_paths<'a>(arguments: &[&'a str], paths: &'a [String]) -> Vec<&'a str> {
         all.extend(paths.iter().map(String::as_str));
     }
     all
-}
-
-/// Runs `git -C <folder> <arguments>`; an error is git's own message, or why it couldn't run.
-async fn git(
-    environment: &Environment,
-    folder: &str,
-    arguments: &[&str],
-    input: Option<&str>,
-    seconds: u64,
-) -> Result<(), String> {
-    let mut command = vec!["git", "-C", folder];
-    command.extend_from_slice(arguments);
-
-    let result = execution::run_with_input(environment, &command, input, Duration::from_secs(seconds))
-        .await
-        .map_err(|Unreachable(message)| message)?;
-    if !result.successful() {
-        return Err(execution::failure_message(&result, "git"));
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -475,6 +637,7 @@ mod tests {
                 from: Some("old.rs".into()),
                 staged: true,
                 unstaged: false,
+                conflicted: false,
             }
         );
         assert_eq!(status.changes[1].path, "after.rs");
@@ -539,5 +702,34 @@ mod tests {
     fn a_new_files_hunk_starts_at_zero_before() {
         assert_eq!(hunk_starts("-0,0 +1,3 @@"), (0, 1));
         assert_eq!(hunk_starts("-1 +1 @@"), (1, 1));
+    }
+
+    #[test]
+    fn a_conflicted_file_is_neither_staged_nor_unstaged() {
+        let change = &parse("## main\0UU app.rs\0").changes[0];
+
+        assert!(change.conflicted);
+        assert!(!change.staged && !change.unstaged);
+    }
+
+    #[test]
+    fn each_remote_keeps_its_fetch_url() {
+        let remotes = parse_remotes(
+            "fork\tgit@github.com:me/repo.git (fetch)\nfork\tgit@github.com:me/repo.git (push)\norigin\thttps://github.com/them/repo (fetch)\norigin\thttps://github.com/them/repo (push)\n",
+        );
+
+        assert_eq!(
+            remotes,
+            [
+                Remote {
+                    name: "fork".into(),
+                    url: "git@github.com:me/repo.git".into()
+                },
+                Remote {
+                    name: "origin".into(),
+                    url: "https://github.com/them/repo".into()
+                },
+            ]
+        );
     }
 }
