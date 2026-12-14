@@ -112,3 +112,34 @@ export function sizeLabel(bytes: number): string {
     if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
     return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
+
+/** What finishing a Worktree would do, as `GET /projects/{worktree}/finish` answers. */
+export interface FinishPreview {
+    branch: string | null;
+    /** What finishing would throw away, by path. */
+    uncommitted: string[];
+    /** The checkout's folder is gone already: finishing only forgets it. */
+    isMissing: boolean;
+}
+
+export interface Finished {
+    branch: string | null;
+    /** Deleted because it was merged; an unmerged branch is kept. */
+    isBranchDeleted: boolean;
+}
+
+export function fetchFinishPreview(worktreeId: number): Promise<FinishPreview> {
+    return getJson(`/projects/${worktreeId}/finish`, 'The worktree could not be read.');
+}
+
+export function finishWorktree(worktreeId: number, discard: boolean): Promise<Finished> {
+    return sendJson('POST', `/projects/${worktreeId}/finish`, { discard }, 'The worktree could not be finished.');
+}
+
+/** What the dialog says happened to the branch once the Worktree is finished. */
+export function finishedMessage(finished: Finished): string | null {
+    if (finished.branch === null) return null;
+    return finished.isBranchDeleted
+        ? `Deleted ${finished.branch}: it was merged.`
+        : `Kept ${finished.branch}: it isn't merged yet.`;
+}

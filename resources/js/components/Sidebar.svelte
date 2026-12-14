@@ -3,6 +3,7 @@
     import AddEnvironmentDialog from '@/components/AddEnvironmentDialog.svelte';
     import AppearancePopover from '@/components/AppearancePopover.svelte';
     import ProjectIcon from '@/components/ProjectIcon.svelte';
+    import FinishWorktreeDialog from '@/components/FinishWorktreeDialog.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
     import { shortcutFor } from '@/lib/shortcuts';
     import RemoveDialog from '@/components/RemoveDialog.svelte';
@@ -17,6 +18,7 @@
         Settings,
         Trash2,
         GitBranchPlus,
+        GitMerge,
     } from '@lucide/svelte';
     import { inputClass } from '@/lib/ui';
     import { labelOf, lookOf, type Scan, scanWorktrees, tileLabel, worktreesOf } from '@/lib/worktrees';
@@ -58,6 +60,8 @@
 
     // What git last said of each repo's checkouts, by the repo's id...
     let scans = $state<Record<number, Scan>>({});
+    // The Worktree Finish is asked about; null while the dialog is shut.
+    let finishing = $state<Project | null>(null);
 
     async function scanAll() {
         for (const repo of untrack(() => repos)) {
@@ -469,6 +473,15 @@
                     <GitBranchPlus size={14} />New worktree…
                     <span class="ml-auto pl-4"><Shortcut keys={shortcutFor('newWorktree')} /></span>
                 </button>
+                {#if target.project.parentId !== null}
+                    <button
+                        class="flex items-center gap-2 rounded-[5px] px-2 py-1.25 text-left text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground focus:bg-accent focus:text-foreground focus:outline-none"
+                        role="menuitem"
+                        onclick={() => (finishing = target.project)}
+                    >
+                        <GitMerge size={14} />Finish…
+                    </button>
+                {/if}
                 <button
                     class="flex items-center gap-2 rounded-[5px] px-2 py-1.25 text-left text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground focus:bg-accent focus:text-foreground focus:outline-none"
                     role="menuitem"
@@ -517,3 +530,7 @@
         </RemoveDialog>
     {/if}
 </aside>
+
+{#if finishing}
+    <FinishWorktreeDialog worktree={finishing} label={labelFor(finishing).text} onClose={() => (finishing = null)} />
+{/if}
