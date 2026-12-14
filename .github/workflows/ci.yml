@@ -16,27 +16,22 @@ jobs:
     rust:
         name: Rust
         runs-on: ubuntu-latest
-        services:
-            postgres:
-                image: postgres:18-alpine
-                env:
-                    POSTGRES_PASSWORD: password
-                    POSTGRES_DB: laravel
-                ports:
-                    - 5432:5432
-                options: >-
-                    --health-cmd "pg_isready -U postgres"
-                    --health-interval 5s
-                    --health-timeout 5s
-                    --health-retries 10
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
             # Override .cargo/config.toml's shared local build-dir for rust-cache...
             CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
-            DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+            # The app is built with the SQLite driver only (Cargo.toml); without this the
+            # framework defaults to a `postgres` connection that doesn't exist.
+            DB_CONNECTION: sqlite
         steps:
             - uses: actions/checkout@v7
+
+            # Tauri links GTK and WebKitGTK on Linux; without these, glib-sys fails to build.
+            - name: Install Tauri's Linux libraries
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y libwebkit2gtk-4.1-dev
 
             - uses: dtolnay/rust-toolchain@stable
               with:
