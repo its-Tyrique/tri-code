@@ -24,8 +24,16 @@ export interface WindowShown {
     windowId: number;
 }
 
+/** Files were dropped on tri-code's window at `x`, `y` (CSS pixels): a Terminal there types their paths. */
+export interface FilesDropped {
+    type: 'filesDropped';
+    x: number;
+    y: number;
+    paths: string[];
+}
+
 /** What the page hears from the server. */
-export type PageEvent = CanvasChanged | Notice | WindowShown;
+export type PageEvent = CanvasChanged | Notice | WindowShown | FilesDropped;
 
 /** The event a socket message carries, or null for one this page doesn't understand. */
 export function parsePageEvent(data: unknown): PageEvent | null {
@@ -46,7 +54,16 @@ export function parsePageEvent(data: unknown): PageEvent | null {
             ...(typeof event.closing === 'number' ? { closing: event.closing } : {}),
         };
     }
-    const { projectId, windowId, from, message } = event;
+    const { projectId, windowId, from, message, x, y, paths } = event;
+    if (
+        event.type === 'filesDropped' &&
+        typeof x === 'number' &&
+        typeof y === 'number' &&
+        Array.isArray(paths) &&
+        paths.every((path) => typeof path === 'string')
+    ) {
+        return { type: 'filesDropped', x, y, paths: paths as string[] };
+    }
     if (event.type === 'windowShown' && typeof projectId === 'number' && typeof windowId === 'number') {
         return { type: 'windowShown', projectId, windowId };
     }

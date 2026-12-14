@@ -51,6 +51,7 @@
     style:height="{rect.height}px"
     style={surfaceStyle('background', transparency, frosted)}
     onpointerdowncapture={onPointerDown}
+    data-window-id={window.id}
 >
     <header
         class="flex h-7 shrink-0 items-center gap-1.75 border-b border-border bg-card pr-1 pl-2.5 text-xs"

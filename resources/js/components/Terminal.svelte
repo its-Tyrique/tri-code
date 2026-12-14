@@ -1,5 +1,6 @@
 <script lang="ts">
     import { onMount } from 'svelte';
+    import { registerTerminal } from '@/lib/fileDrop';
     import { Terminal as XTerm } from '@xterm/xterm';
     import { FitAddon } from '@xterm/addon-fit';
     import { WebglAddon } from '@xterm/addon-webgl';
@@ -84,6 +85,8 @@
         };
 
         const input = xterm.onData((data) => isOpen() && socket.send(encoder.encode(data)));
+        // A file dropped here types its path, as if typed: through the same input.
+        const forget = registerTerminal(windowId, (text) => xterm.input(text, true));
         const resize = xterm.onResize(sendSize);
         // A Window's frame animates over 220ms; refitting once it settles sends the shell one resize, not a dozen.
         let refit: ReturnType<typeof setTimeout> | undefined;
@@ -98,6 +101,7 @@
             terminal = undefined;
             observer.disconnect();
             clearTimeout(refit);
+            forget();
             input.dispose();
             resize.dispose();
             socket.close();

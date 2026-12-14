@@ -1,8 +1,9 @@
 use std::process::ExitCode;
 
 use app::services::app_window::AppWindow;
+use app::services::page_events::PageEvent;
 use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, DragDropEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -37,10 +38,22 @@ fn main() -> ExitCode {
                 .map_err(|error| error.to_string())?;
             let url = server.bootstrap_url().parse()?;
 
-            WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::External(url))
+            let window = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::External(url))
                 .title("tri-code")
                 .inner_size(1280.0, 800.0)
                 .build()?;
+            let page_events = server.page_events.clone();
+            let scale = window.clone();
+            window.on_window_event(move |event| {
+                if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) = event {
+                    let at = position.to_logical::<f64>(scale.scale_factor().unwrap_or(1.0));
+                    page_events.tell(PageEvent::FilesDropped {
+                        x: at.x,
+                        y: at.y,
+                        paths: paths.iter().map(|path| path.to_string_lossy().into_owned()).collect(),
+                    });
+                }
+            });
 
             Ok(())
         })

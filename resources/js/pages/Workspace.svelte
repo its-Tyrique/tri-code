@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { untrack } from 'svelte';
     import { holdBlur, holdKeydown, holdKeyup } from '@/lib/hold.svelte';
     import Canvas from '@/components/Canvas.svelte';
     import NewWindowMenu from '@/components/NewWindowMenu.svelte';
@@ -20,6 +21,7 @@
     import { applyInterfaceFont, applyTheme } from '@/lib/theme';
     import { surfaceStyle } from '@/lib/transparency';
     import { minimizedLast } from '@/lib/canvasWindows';
+    import { droppedText, typeAt } from '@/lib/fileDrop';
     import {
         closeWindow,
         focusWindow,
@@ -123,7 +125,11 @@
         watchPageEvents((event) => {
             if (event.type === 'notice') showNotice(event);
             else if (event.type === 'windowShown') router.reload();
-            else if (event.closing !== undefined) markClosing(event.closing);
+            else if (event.type === 'filesDropped') {
+                const windowId = typeAt(event.x, event.y, droppedText(event.paths));
+                // Read without tracking, so a change of focus never reopens the event socket...
+                if (windowId !== null && windowId !== untrack(() => focusedWindowId)) focusWindow(windowId);
+            } else if (event.closing !== undefined) markClosing(event.closing);
             else if (isFor(event, openProjectId))
                 router.reload({ only: ['windows', 'focusedWindowId', 'workspaceCounts'] });
         }),
