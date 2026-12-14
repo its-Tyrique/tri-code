@@ -44,6 +44,21 @@ pub struct Project {
     /// How the Git Window merges a pull request: the last way used.
     #[default]
     pub merge_method: MergeMethod,
+    /// The repo's Project a Worktree is a checkout of; none for a Project of its own.
+    pub parent_id: Option<u64>,
+    /// The branch a Worktree was made for. git says which it is on now.
+    pub branch: Option<String>,
+    /// A Folder Copy (ADR 0003) rather than a git worktree.
+    #[default]
+    pub copy: bool,
+    /// The user's name for a Worktree, shown with ◆ in place of its branch.
+    pub title: Option<String>,
+    /// On a repo's Project: the prefix a new Worktree's branch starts with, such as `waldo/`.
+    pub branch_prefix: Option<String>,
+    /// On a repo's Project: the setup script a new Worktree runs.
+    pub setup: Option<String>,
+    /// On a repo's Project: the ignored files a new Worktree copies, one pattern per line.
+    pub copy_ignored: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     #[belongs_to]

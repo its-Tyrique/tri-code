@@ -10,3 +10,4 @@ pub mod logos;
 pub mod page_events;
 pub mod terminal_host;
 pub mod terminals;
+pub mod worktrees;

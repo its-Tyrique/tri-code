@@ -1,0 +1,65 @@
+import { describe, expect, test } from 'bun:test';
+import { labelOf, lookOf, tileLabel, unprefixed, worktreesOf } from './worktrees';
+import type { Project } from '@/types/workspace';
+
+const project = (over: Partial<Project>): Project => ({
+    id: 1,
+    environmentId: 1,
+    name: 'app',
+    path: '/code/app',
+    position: 0,
+    openedAt: null,
+    color: '#7aa2f7',
+    workspace: 0,
+    background: 'none',
+    dim: 0,
+    transparency: 0,
+    frosted: false,
+    transparentBars: false,
+    logo: null,
+    parentId: null,
+    branch: null,
+    copy: false,
+    title: null,
+    branchPrefix: null,
+    setup: null,
+    copyIgnored: null,
+    ...over,
+});
+
+const repo = project({ branchPrefix: 'waldo/', color: '#ff0000', background: 'aurora' });
+const worktree = project({ id: 2, parentId: 1, path: '/code/app.worktrees/fix-sync', branch: 'waldo/fix-sync' });
+
+describe('labelOf', () => {
+    test('a title the user gave wins, and is marked as named', () => {
+        expect(labelOf({ ...worktree, title: 'Sync fix' }, repo, undefined)).toMatchObject({
+            text: 'Sync fix',
+            isNamed: true,
+        });
+    });
+
+    test('else the branch git says it is on, less the prefix', () => {
+        const state = { projectId: 2, branch: 'waldo/other', missing: false };
+        expect(labelOf(worktree, repo, state).text).toBe('other');
+        expect(labelOf(worktree, repo, undefined).text).toBe('fix-sync');
+    });
+
+    test('else the folder name', () => {
+        expect(labelOf({ ...worktree, branch: null }, repo, undefined).text).toBe('fix-sync');
+    });
+});
+
+test('unprefixed leaves a branch that is only the prefix whole', () => {
+    expect(unprefixed('waldo/', 'waldo/')).toBe('waldo/');
+    expect(unprefixed('main', 'waldo/')).toBe('main');
+});
+
+test('a Worktree wears its repo look; a repo its own', () => {
+    expect(lookOf(worktree, [repo, worktree])).toBe(repo);
+    expect(lookOf(repo, [repo, worktree])).toBe(repo);
+    expect(worktreesOf(repo, [repo, worktree])).toEqual([worktree]);
+});
+
+test('the rail tile shows the first letters of the last part', () => {
+    expect(tileLabel({ text: 'feat/sync', isNamed: false, tip: '' })).toBe('sy');
+});
