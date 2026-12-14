@@ -6,7 +6,9 @@ import {
     type DiffLine,
     diffSide,
     type GitStatus,
+    isChecking,
     nextStep,
+    type PullRequest,
     sideLetter,
     splitPath,
     splitRows,
@@ -133,5 +135,46 @@ describe('nextStep', () => {
     test('nothing is lit when in step, or while a pull is stopped', () => {
         expect(nextStep(status({}))).toBe(null);
         expect(nextStep(status({ behind: 1, operation: 'rebase' }))).toBe(null);
+    });
+
+    const pullRequest = (over: Partial<PullRequest>): PullRequest => ({
+        number: 52,
+        title: 'Stage',
+        state: 'open',
+        url: 'https://github.com/a/b/pull/52',
+        isDraft: false,
+        base: 'main',
+        mergeable: 'mergeable',
+        checks: [],
+        ...over,
+    });
+
+    test('a pushed feature branch with no open pull request lights PR', () => {
+        const feature = status({ branch: 'feature', upstream: 'origin/feature' });
+        expect(nextStep(feature, null)).toBe('pr');
+        expect(nextStep(feature, pullRequest({ state: 'merged' }))).toBe('pr');
+        expect(nextStep(feature, pullRequest({}))).toBe(null);
+        expect(nextStep(feature)).toBe(null);
+        expect(nextStep(status({}), null)).toBe(null);
+    });
+});
+
+describe('isChecking', () => {
+    test('an open pull request with a running check is read again', () => {
+        const running = { name: 'test', outcome: 'pending' } as const;
+        const open: PullRequest = {
+            number: 1,
+            title: 't',
+            state: 'open',
+            url: '',
+            isDraft: false,
+            base: 'main',
+            mergeable: 'unknown',
+            checks: [running],
+        };
+        expect(isChecking(open)).toBe(true);
+        expect(isChecking({ ...open, checks: [{ name: 'test', outcome: 'passed' }] })).toBe(false);
+        expect(isChecking({ ...open, state: 'merged' })).toBe(false);
+        expect(isChecking(null)).toBe(false);
     });
 });

@@ -20,3 +20,13 @@ export async function sendJson<T>(method: string, url: string, body: unknown, fa
     }
     return response.json();
 }
+
+/** Reads JSON. A failed read rejects with the message the server gave, or `fallback` and the status. */
+export async function getJson<T>(url: string, fallback: string): Promise<T> {
+    const response = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!response.ok) {
+        const answer = await response.json().catch(() => null);
+        throw new Error(answer?.message ?? `${fallback} (${response.status}).`);
+    }
+    return response.json();
+}
