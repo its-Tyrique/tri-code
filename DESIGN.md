@@ -28,7 +28,7 @@ The tokens live in `resources/css/app.css`, under the usual semantic names (as i
 | `success` | #9ece6a | #3d7a1c | Reachable, done |
 | `warning` | #e0af68 | #9a6400 | Blocked, needs attention |
 | `violet` | #bb9af7 | #7c4dbd | Renames, agents |
-| `aqua` | #73daca | #1f7a6d | Hold Hints keycaps |
+| `aqua` | #34a7ac | #137395 | Hold Hints keycaps (DaFold's Aqua; its Teal in Light) |
 | `scrim`, `shadow` | rgba(8,9,11,.6), rgba(0,0,0,.8) | rgba(30,34,44,.35), rgba(30,34,44,.22) | Behind dialogs; menus and dialogs |
 
 Project colours: #7aa2f7, #f7768e, #9ece6a, #bb9af7, #7dcfff, #ff9e64, #f5a3d0, #73daca. The active Project row is `primary` at 16%.
@@ -159,4 +159,4 @@ As on main, a Project's row shows its own actions at its right end while it is h
 
 ## Hold Hints
 
-Holding the Hotkey Modifier alone draws each control's key in place of its icon, with the `Shortcut` keycaps in `aqua` (Tokyo Night's #73daca; #1f7a6d in Light), tinted 15% behind and 60% on the border (`HoldFace.svelte`), so no control grows or moves. The held modifier is left off. A Window the focus keys reach carries its key at the large size (32px caps), centred over it. A new control that has a hotkey wraps its icon in `HoldFace`.
+Holding the Hotkey Modifier alone draws each control's key in place of its icon, with the `Shortcut` keycaps in `aqua` (DaFold's brand Aqua #34a7ac; its Teal #137395 in Light), tinted 15% behind and 60% on the border (`HoldFace.svelte`), so no control grows or moves. The held modifier is left off. A Window the focus keys reach carries its key at the large size (32px caps), centred over it. A new control that has a hotkey wraps its icon in `HoldFace`.
