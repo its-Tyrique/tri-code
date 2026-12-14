@@ -18,6 +18,8 @@ const COOKIE_NAME: &str = "tri_desktop";
 pub struct Server {
     pub address: SocketAddr,
     token: String,
+    /// How the window's own events, such as a file drop, reach the page.
+    pub page_events: laravel::container::Inject<crate::services::page_events::PageEvents>,
 }
 
 impl Server {
@@ -91,6 +93,7 @@ pub async fn serve(app_window: AppWindow) -> laravel::Result<Server> {
         })
         .create();
     app.boot().await?;
+    let page_events = app.resolve::<crate::services::page_events::PageEvents>().await;
 
     let guard = Arc::new(Guard {
         host: address.to_string(),
@@ -108,7 +111,11 @@ pub async fn serve(app_window: AppWindow) -> laravel::Result<Server> {
         }
     });
 
-    Ok(Server { address, token })
+    Ok(Server {
+        address,
+        token,
+        page_events,
+    })
 }
 
 struct Guard {

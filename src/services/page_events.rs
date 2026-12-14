@@ -28,6 +28,9 @@ pub enum PageEvent {
     /// The server put a Window in front, opening its Project when another was open: the page shows
     /// what the server now holds.
     WindowShown { project_id: u64, window_id: u64 },
+    /// Files were dropped on tri-code's window at `x`, `y` (CSS pixels from its top left): a
+    /// Terminal there types their paths, as in other terminals. Only the desktop binary hears drops.
+    FilesDropped { x: f64, y: f64, paths: Vec<String> },
 }
 
 pub struct PageEvents {
@@ -59,5 +62,29 @@ impl PageEvents {
 impl Default for PageEvents {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_drop_reaches_the_page_as_its_point_and_paths() {
+        let event = PageEvent::FilesDropped {
+            x: 120.5,
+            y: 40.0,
+            paths: vec!["/Users/me/Screen Shot.png".to_owned()],
+        };
+
+        assert_eq!(
+            serde_json::to_value(&event).unwrap(),
+            serde_json::json!({
+                "type": "filesDropped",
+                "x": 120.5,
+                "y": 40.0,
+                "paths": ["/Users/me/Screen Shot.png"]
+            })
+        );
     }
 }
