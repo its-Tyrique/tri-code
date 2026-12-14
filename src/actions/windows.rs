@@ -19,16 +19,19 @@ pub async fn open(
         .max(Window::position)
         .await?;
 
-    create!(Window {
+    let mut window = create!(Window {
         project: project,
         workspace: project.workspace,
         position: last_position.map_or(0, |position| position + 1),
         command,
         kind,
         opened_by,
-        focused_at: (opened_by == WindowOpener::User).then(laravel::now),
     })
-    .await
+    .await?;
+    if opened_by == WindowOpener::User {
+        window.focus().await?;
+    }
+    Ok(window)
 }
 
 /// Closes the Window and ends its Terminal, if it has one. When it was focused, focus falls to the

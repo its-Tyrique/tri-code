@@ -5,6 +5,7 @@
     import WindowFrame from '@/components/WindowFrame.svelte';
     import { neighbour, type Direction } from '@/lib/neighbour';
     import { type KeyAction, shortcutFor, workspaceAction } from '@/lib/shortcuts';
+    import { onCanvas } from '@/lib/canvasWindows';
     import { tile } from '@/lib/tile';
     import type { Window } from '@/types/workspace';
 
@@ -36,7 +37,9 @@
     let width = $state(0);
     let height = $state(0);
     let isResizing = $state(true);
-    let rects = $derived(tile(windows.length, ratio, width, height, gap));
+    // Minimised Windows are off the Canvas; a focused Maximised one fills it alone.
+    let shown = $derived(onCanvas(windows, focusedWindowId));
+    let rects = $derived(tile(shown.length, ratio, width, height, gap));
 
     /** The Window beside the focused one that way, as laid out now, or null when there is none. */
     const focusActions: [KeyAction, Direction][] = [
@@ -54,8 +57,8 @@
     }
 
     export function neighbourOf(direction: Direction): number | null {
-        const from = windows.findIndex((window) => window.id === focusedWindowId);
-        return windows[neighbour(rects, from, direction)]?.id ?? null;
+        const from = shown.findIndex((window) => window.id === focusedWindowId);
+        return shown[neighbour(rects, from, direction)]?.id ?? null;
     }
 
     function measure(canvas: HTMLElement) {
@@ -80,7 +83,7 @@
 <main class="relative min-h-0 grow overflow-hidden bg-canvas" {@attach measure}>
     <Backdrop {background} {accent} {dim} />
     <!-- Keyed by id, so focusing or closing a Window never reattaches another's Terminal. -->
-    {#each windows as window, index (window.id)}
+    {#each shown as window, index (window.id)}
         {#if rects[index]}
             <WindowFrame
                 {window}
@@ -108,11 +111,20 @@
     {:else}
         <div class="grid h-full place-items-center text-muted-foreground">
             <div class="flex flex-col items-center gap-1.5">
-                <p class="font-semibold text-foreground">Workspace {workspace + 1} is empty</p>
-                <p class="flex items-center gap-1.5">
-                    Open a window with <Shortcut keys={shortcutFor('newWindow')} />, or send one here with
-                    <Shortcut keys={shortcutFor(workspaceAction('sendToWorkspace', workspace))} />
-                </p>
+                {#if windows.length > 0}
+                    <p class="font-semibold text-foreground">
+                        {windows.length === 1 ? 'The window here is' : `All ${windows.length} windows here are`} minimised
+                    </p>
+                    <p class="flex items-center gap-1.5">
+                        <Shortcut keys={shortcutFor('restoreWindow')} /> brings back the last one
+                    </p>
+                {:else}
+                    <p class="font-semibold text-foreground">Workspace {workspace + 1} is empty</p>
+                    <p class="flex items-center gap-1.5">
+                        Open a window with <Shortcut keys={shortcutFor('newWindow')} />, or send one here with
+                        <Shortcut keys={shortcutFor(workspaceAction('sendToWorkspace', workspace))} />
+                    </p>
+                {/if}
             </div>
         </div>
     {/each}

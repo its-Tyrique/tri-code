@@ -37,6 +37,11 @@ pub struct UpdateWindow {
     /// Sends the Window to another of its Project's workspaces: below `WORKSPACES`, added in `rules`.
     #[validate(min_value(0))]
     pub workspace: Sometimes<i64>,
+    /// Takes the Window off the Canvas (Minimise); focusing it brings it back.
+    #[validate(accepted)]
+    pub minimized: Sometimes<bool>,
+    /// Maximises the Window, or with false tiles it again.
+    pub maximized: Sometimes<bool>,
 }
 
 impl ValidatesRequest for UpdateWindow {
@@ -76,8 +81,9 @@ pub async fn store(project: Project, Valid(input): Valid<StoreWindow>) -> larave
     Ok(Redirect::back())
 }
 
-/// Focuses the Window, or sends it to another workspace: it becomes that workspace's focused Window,
-/// and focus on the one it left falls back as when it closes. Sending it where it is does nothing.
+/// Focuses the Window (bringing it back if Minimised), sends it to another workspace, Minimises it,
+/// or Maximises it. Sent or Minimised, focus on the workspace it left falls back as when it closes;
+/// sent, it is that workspace's focused Window. Sending it where it is does nothing.
 pub async fn update(mut window: Window, Valid(input): Valid<UpdateWindow>) -> laravel::Result<Redirect> {
     if let Sometimes::Present(workspace) = input.workspace
         && workspace != window.workspace
@@ -85,15 +91,24 @@ pub async fn update(mut window: Window, Valid(input): Valid<UpdateWindow>) -> la
         let left_behind = Window::on_workspace(window.project_id, window.workspace).await?;
         update!(window {
             workspace,
-            focused_at: laravel::now()
+            is_maximized: false
         })
         .await?;
+        window.focus().await?;
         Window::refocus_after_leaving(&left_behind, window.id).await?;
-    } else if matches!(input.focused, Sometimes::Present(true)) {
+    } else if matches!(input.minimized, Sometimes::Present(true)) {
+        let windows = Window::on_workspace(window.project_id, window.workspace).await?;
         update!(window {
-            focused_at: laravel::now()
+            minimized_at: laravel::now(),
+            is_maximized: false
         })
         .await?;
+        Window::refocus_after_leaving(&windows, window.id).await?;
+    } else if let Sometimes::Present(is_maximized) = input.maximized {
+        update!(window { is_maximized }).await?;
+        window.focus().await?;
+    } else if matches!(input.focused, Sometimes::Present(true)) {
+        window.focus().await?;
     }
 
     Ok(Redirect::back())

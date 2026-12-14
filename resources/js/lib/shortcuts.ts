@@ -30,6 +30,10 @@ export const keyTable = {
     // The old app's New shell: the Hotkey Modifier and Enter. Opens the same shell as New Window.
     newShell: { mac: 'Mod+Enter', other: 'Alt+Enter' },
     closeWindow: { mac: 'Mod+W', other: 'Alt+W' },
+    // The old app's – ▢ on a Window's title bar, and Shift+N bringing back the one Minimised last.
+    minimizeWindow: { mac: 'Mod+N', other: 'Alt+N' },
+    maximizeWindow: { mac: 'Mod+F', other: 'Alt+F' },
+    restoreWindow: { mac: 'Mod+Shift+N', other: 'Alt+Shift+N' },
     // In the Git Window's message box; in a text field it wins over New shell.
     commit: { mac: 'Mod+Enter', other: 'Mod+Enter' },
     // Focus moves between the workspace's Windows as in a tiling window manager: ⌘ arrows on a Mac

@@ -64,6 +64,14 @@ _Avoid_: Workspace (on its own, which is one of the four window spaces), project
 The footer under the Canvas: the open Project's branch and what has changed in it, and tri-code's version. Its other items come with their modules.
 _Avoid_: Status bar, footer.
 
+**Minimised Window**:
+A Window taken off the Canvas with its – or `Mod+N` (`Alt+N` off a Mac). It keeps its place in tiling order; the tiler and the focus keys skip it. Focusing it brings it back, and `Mod+Shift+N` brings back the one Minimised last. Stored as `minimized_at`. With every Window minimised, the Canvas says so.
+_Avoid_: Hidden, closed.
+
+**Maximised Window**:
+A Window that fills the Canvas alone, with its ▢ or `Mod+F` (`Alt+F` off a Mac), and again to tile it back. It stays Maximised only while it is focused: focusing or opening another Window tiles it again. Stored as `is_maximized`.
+_Avoid_: Fullscreen, zoomed, mono.
+
 **Hold Hints**:
 While the Hotkey Modifier (⌘ on a Mac, Alt elsewhere) is held alone for 120 ms, a control's icon turns into its key in the same box: the sidebar toggle, Open project, Settings, New worktree (on the open repo's icon and its row action), the workspace numbers, the New Window `+`, and the focused Window's ×. Each Window a focus key lands on carries that key, large. The held modifier is left off the caps. A chord pressed inside the 120 ms runs as always and draws nothing; letting go hides them (`holdHints.ts`, `HoldFace.svelte`), as on main.
 _Avoid_: Cheat sheet, overlay, tooltip.

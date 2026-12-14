@@ -6,11 +6,11 @@
     import { shortcutFor, shortcutLabel } from '@/lib/shortcuts';
     import { surfaceStyle } from '@/lib/transparency';
     import { windowTitle } from '@/lib/windowKinds';
-    import { closeWindow, focusWindow } from '@/lib/windows';
+    import { closeWindow, focusWindow, maximizeWindow, minimizeWindow } from '@/lib/windows';
     import type { Rect } from '@/lib/tile';
     import type { Command, Window } from '@/types/workspace';
     import { usePage } from '@inertiajs/svelte';
-    import { X } from '@lucide/svelte';
+    import { Copy, Minus, Square, X } from '@lucide/svelte';
 
     interface Props {
         window: Window;
@@ -31,8 +31,11 @@
     const page = usePage<{ commands: Command[] }>();
     let title = $derived(windowTitle(window, page.props.commands));
 
+    const control =
+        'grid size-5.5 shrink-0 place-items-center rounded text-muted-foreground transition-colors duration-100 hover:bg-accent hover:text-foreground';
+
     function onPointerDown(event: PointerEvent) {
-        if (isFocused || (event.target as Element).closest('[data-close-window]')) return;
+        if (isFocused || (event.target as Element).closest('[data-window-control]')) return;
         focusWindow(window.id);
     }
 </script>
@@ -57,8 +60,33 @@
         <span class="min-w-0 grow truncate">{title.name}</span>
         <button
             type="button"
-            data-close-window
-            class="grid size-5.5 shrink-0 place-items-center rounded text-muted-foreground transition-colors duration-100 hover:bg-accent hover:text-foreground"
+            data-window-control
+            class={control}
+            title="Minimise ({shortcutLabel(shortcutFor('minimizeWindow'))})"
+            aria-label="Minimise window"
+            onclick={() => minimizeWindow(window.id)}
+        >
+            <HoldFace keys={shortcutFor('minimizeWindow')} when={isFocused}><Minus size={14} /></HoldFace>
+        </button>
+        <button
+            type="button"
+            data-window-control
+            class={control}
+            title="{window.isMaximized && isFocused ? 'Restore' : 'Maximise'} ({shortcutLabel(
+                shortcutFor('maximizeWindow'),
+            )})"
+            aria-label={window.isMaximized && isFocused ? 'Restore window' : 'Maximise window'}
+            aria-pressed={window.isMaximized && isFocused}
+            onclick={() => maximizeWindow(window.id, !(window.isMaximized && isFocused))}
+        >
+            <HoldFace keys={shortcutFor('maximizeWindow')} when={isFocused}>
+                {#if window.isMaximized && isFocused}<Copy size={12} />{:else}<Square size={12} />{/if}
+            </HoldFace>
+        </button>
+        <button
+            type="button"
+            data-window-control
+            class={control}
             title="Close window ({shortcutLabel(shortcutFor('closeWindow'))})"
             aria-label="Close window"
             onclick={() => closeWindow(window.id)}
