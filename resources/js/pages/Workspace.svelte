@@ -3,6 +3,7 @@
     import { holdBlur, holdKeydown, holdKeyup } from '@/lib/hold.svelte';
     import Canvas from '@/components/Canvas.svelte';
     import NewWindowMenu from '@/components/NewWindowMenu.svelte';
+    import TabStrip from '@/components/TabStrip.svelte';
     import NewWorktreeDialog from '@/components/NewWorktreeDialog.svelte';
     import OpenProjectDialog from '@/components/OpenProjectDialog.svelte';
     import SettingsDialog from '@/components/SettingsDialog.svelte';
@@ -219,9 +220,10 @@
         >
             {#if openProject}
                 <WorkspaceButtons project={openProject} {workspaceCounts} />
-                <span class="font-medium text-foreground">{openProject.name}</span>
-                <span class="min-w-0 truncate font-mono text-[11px]">{openProject.path}</span>
+                <TabStrip {windows} {focusedWindowId} {commands} />
                 <NewWindowMenu projectId={openProject.id} {commands} />
+                <span class="ml-auto shrink-0 font-medium text-foreground">{openProject.name}</span>
+                <span class="max-w-[40%] min-w-0 truncate font-mono text-[11px]">{openProject.path}</span>
             {:else}
                 {name}
             {/if}

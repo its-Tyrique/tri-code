@@ -64,8 +64,12 @@ _Avoid_: Workspace (on its own, which is one of the four window spaces), project
 The footer under the Canvas: the open Project's branch and what has changed in it, and tri-code's version. Its other items come with their modules.
 _Avoid_: Status bar, footer.
 
+**Tab Strip**:
+The toolbar group after the workspace buttons: the active workspace's Windows in tiling order, the focused one underlined, then `+`. A tab only focuses a Window that exists, bringing back a Minimised one (dimmed and italic); a middle-click closes it. Windows on other workspaces are not listed. As main has it.
+_Avoid_: Tab bar, window list.
+
 **Minimised Window**:
-A Window taken off the Canvas with its – or `Mod+N` (`Alt+N` off a Mac). It keeps its place in tiling order; the tiler and the focus keys skip it. Focusing it brings it back, and `Mod+Shift+N` brings back the one Minimised last. Stored as `minimized_at`. With every Window minimised, the Canvas says so.
+A Window taken off the Canvas with its – or `Mod+N` (`Alt+N` off a Mac). It keeps its place in tiling order; the tiler and the focus keys skip it. Its tab in the Tab Strip, or focusing it any other way, brings it back, and `Mod+Shift+N` brings back the one Minimised last. Stored as `minimized_at`. With every Window minimised, the Canvas says so.
 _Avoid_: Hidden, closed.
 
 **Maximised Window**:
