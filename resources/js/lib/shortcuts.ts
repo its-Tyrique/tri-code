@@ -24,6 +24,8 @@ export const keyTable = {
     // The old app's: a new Worktree of the open Project's repo.
     newWorktree: { mac: 'Alt+Shift+W', other: 'Alt+Shift+W' },
     settings: { mac: 'Mod+,', other: 'Mod+,' },
+    // Main's Alt+X; on a Mac ⌘K, since ⌘X is Cut.
+    palette: { mac: 'Mod+K', other: 'Alt+X' },
     // As VS Code has it: Mod+B on a Mac; elsewhere Alt, since Ctrl+B belongs to the shell.
     sidebar: { mac: 'Mod+B', other: 'Alt+B' },
     newWindow: { mac: 'Mod+T', other: 'Alt+Enter' },
