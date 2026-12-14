@@ -23,7 +23,8 @@ use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_s
 use serde::{Deserialize, Serialize};
 
 pub const FLAG: &str = "--terminal-host";
-/// Bumped when the messages change. A host on another version refuses to attach.
+/// Bumped when the messages change. A host on another version is stopped and its agents resumed in a
+/// new one (ADR 0005). `Shutdown` and `Info` must keep their shape in every version.
 pub const PROTOCOL: u32 = 1;
 pub const KIND_JSON: u8 = 0;
 pub const KIND_BYTES: u8 = 1;
@@ -37,6 +38,16 @@ const IDLE_EXIT: Duration = Duration::from_secs(30);
 pub struct Info {
     pub port: u16,
     pub token: String,
+    /// What the host speaks; a file from before it said is protocol 1.
+    #[serde(default = "first_protocol")]
+    pub protocol: u32,
+    /// The host's process, so an app can stop one from before `Shutdown`. 0 when not known.
+    #[serde(default)]
+    pub pid: u32,
+}
+
+fn first_protocol() -> u32 {
+    1
 }
 
 /// What to run when a key is new. The host outlives the app, so it gets the app's environment here.
@@ -89,6 +100,11 @@ pub enum ToHost {
         token: String,
         protocol: u32,
         key: String,
+    },
+    /// The first frame of a connection that ends every terminal and the host itself, from an app of
+    /// another version. Without a protocol, so every host understands it.
+    Shutdown {
+        token: String,
     },
 }
 
@@ -169,6 +185,8 @@ struct Viewer {
 
 #[derive(Default)]
 struct Host {
+    /// Whether `Shutdown` ends the process: the real host's, not one the tests run in-process.
+    exits: bool,
     sessions: HashMap<String, Session>,
     connections: usize,
     next_viewer: u64,
@@ -190,6 +208,8 @@ fn serve_shared() -> io::Result<(Info, Shared)> {
     let info = Info {
         port: listener.local_addr()?.port(),
         token: random_token()?,
+        protocol: PROTOCOL,
+        pid: std::process::id(),
     };
     let host = Shared::default();
 
@@ -211,6 +231,7 @@ fn serve_shared() -> io::Result<(Info, Shared)> {
 /// The host process's whole life: listen, say where, and stay until it has nothing left to do.
 pub fn run(info_file: &Path) {
     let Ok((info, host)) = serve_shared() else { return };
+    lock(&host).exits = true;
     if write_info(info_file, &info).is_err() {
         return;
     }
@@ -264,6 +285,12 @@ fn handle(host: &Shared, stream: TcpStream, token: &str) -> io::Result<()> {
     let first = (kind == KIND_JSON)
         .then(|| serde_json::from_slice::<ToHost>(&payload).ok())
         .flatten();
+    if let Some(ToHost::Shutdown { token: given }) = &first {
+        if !same(given, token) {
+            return Ok(());
+        }
+        return shut_down(host);
+    }
     if let Some(ToHost::KillTerminal {
         token: given,
         protocol,
@@ -353,6 +380,22 @@ fn handle(host: &Shared, stream: TcpStream, token: &str) -> io::Result<()> {
     }
 
     result
+}
+
+/// Ends every terminal, then the host when it is the real one. Its info file is left to the app that
+/// asked, which replaces it.
+fn shut_down(host: &Shared) -> io::Result<()> {
+    let exits = {
+        let mut host = lock(host);
+        for session in host.sessions.values_mut() {
+            let _ = session.killer.kill();
+        }
+        host.exits
+    };
+    if exits {
+        std::process::exit(0);
+    }
+    Ok(())
 }
 
 /// Whether a connection's first frame may go on: a wrong token gets no answer at all, another

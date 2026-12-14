@@ -255,3 +255,61 @@ async fn reaping_with_no_host_running_launches_none() {
     assert!(terminals.reap(Vec::new()).await.unwrap().is_empty());
     assert!(!info_file.exists());
 }
+
+#[laravel::test]
+async fn a_host_of_another_version_is_stopped_and_a_new_one_takes_over() {
+    let old = terminal_host::serve().unwrap();
+    let folder = std::env::temp_dir().join(format!("tri-code-takeover-{}-{}", std::process::id(), old.port));
+    std::fs::create_dir_all(&folder).unwrap();
+    let info_file = folder.join("terminal-host.json");
+    let other_version = terminal_host::Info {
+        protocol: terminal_host::PROTOCOL + 1,
+        pid: 0,
+        ..old.clone()
+    };
+    std::fs::write(&info_file, serde_json::to_vec(&other_version).unwrap()).unwrap();
+    let mut before = attach_directly(&old, "main").await;
+
+    let terminals = Terminals::new(info_file.clone(), PathBuf::from(env!("CARGO_BIN_EXE_desktop")));
+    let mut after = terminals.attach("main", login_shell(None), 80, 24).await.unwrap();
+
+    assert!(after.started, "the new host starts the terminal afresh");
+    assert!(exited(&mut before).await, "the old host's terminal ended");
+    let info: terminal_host::Info = serde_json::from_slice(&std::fs::read(&info_file).unwrap()).unwrap();
+    assert_eq!(info.protocol, terminal_host::PROTOCOL);
+    assert_ne!(info.port, old.port);
+    after.kill().await.unwrap();
+}
+
+#[laravel::test]
+fn shutdown_needs_the_hosts_token() {
+    let info = terminal_host::serve().unwrap();
+    let mut stream = TcpStream::connect(("127.0.0.1", info.port)).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+
+    let shutdown = ToHost::Shutdown { token: "wrong".into() };
+    stream.write_all(&terminal_host::json_frame(&shutdown)).unwrap();
+    let mut answer = Vec::new();
+    let _ = stream.read_to_end(&mut answer);
+
+    assert!(answer.is_empty());
+    assert!(TcpStream::connect(("127.0.0.1", info.port)).is_ok());
+}
+
+#[test]
+fn an_info_file_from_before_versions_is_protocol_one() {
+    let info: terminal_host::Info = serde_json::from_str(r#"{"port":7000,"token":"t"}"#).unwrap();
+
+    assert_eq!((info.protocol, info.pid), (1, 0));
+}
+
+/// A terminal on `info`'s host, attached as the app of that host's version did.
+async fn attach_directly(info: &terminal_host::Info, key: &str) -> Attachment {
+    let folder = std::env::temp_dir().join(format!("tri-code-direct-{}-{}", std::process::id(), info.port));
+    std::fs::create_dir_all(&folder).unwrap();
+    let info_file = folder.join("terminal-host.json");
+    std::fs::write(&info_file, serde_json::to_vec(info).unwrap()).unwrap();
+    let terminals = Terminals::new(info_file, PathBuf::from("/nonexistent"));
+
+    terminals.attach(key, login_shell(None), 80, 24).await.unwrap()
+}
