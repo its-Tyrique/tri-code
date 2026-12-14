@@ -106,6 +106,7 @@
     $effect(() =>
         watchPageEvents((event) => {
             if (event.type === 'notice') showNotice(event);
+            else if (event.type === 'windowShown') router.reload();
             else if (event.closing !== undefined) markClosing(event.closing);
             else if (isFor(event, openProjectId))
                 router.reload({ only: ['windows', 'focusedWindowId', 'workspaceCounts'] });

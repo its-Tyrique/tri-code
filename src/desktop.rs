@@ -9,6 +9,7 @@ use axum::response::{IntoResponse, Redirect, Response};
 use tokio::net::TcpListener;
 
 use crate::services::agent_listener::AgentListener;
+use crate::services::app_window::AppWindow;
 
 const BOOTSTRAP_PATH: &str = "/__desktop/bootstrap";
 const COOKIE_NAME: &str = "tri_desktop";
@@ -25,7 +26,7 @@ impl Server {
     }
 }
 
-pub async fn serve() -> laravel::Result<Server> {
+pub async fn serve(app_window: AppWindow) -> laravel::Result<Server> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let token = random_token()?;
@@ -45,6 +46,7 @@ pub async fn serve() -> laravel::Result<Server> {
     let app = crate::configure()
         .with_services(move |app| {
             app.instance(AgentListener { url: agent_url.clone() });
+            app.instance(app_window.clone());
         })
         .booted(async |app| {
             // Only the desktop app reaps: tests and commands must never reach the user's Terminal Host.

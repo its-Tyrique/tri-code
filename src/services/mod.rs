@@ -1,6 +1,7 @@
 pub mod agent_launch;
 pub mod agent_listener;
 pub mod agent_registration;
+pub mod app_window;
 pub mod execution;
 pub mod folders;
 pub mod git;

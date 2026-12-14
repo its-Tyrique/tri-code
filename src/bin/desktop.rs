@@ -1,5 +1,6 @@
+use app::services::app_window::AppWindow;
 use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
 
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -24,10 +25,11 @@ fn main() {
 
     builder
         .setup(|app| {
-            let server = tauri::async_runtime::block_on(app::desktop::serve()).map_err(|error| error.to_string())?;
+            let server = tauri::async_runtime::block_on(app::desktop::serve(app_window(app.handle())))
+                .map_err(|error| error.to_string())?;
             let url = server.bootstrap_url().parse()?;
 
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+            WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::External(url))
                 .title("tri-code")
                 .inner_size(1280.0, 800.0)
                 .build()?;
@@ -36,6 +38,83 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("tri-code failed to start");
+}
+
+const WINDOW: &str = "main";
+
+/// On macOS, agent notices reach the user through Notification Centre while tri-code is in the
+/// background. Elsewhere they stay toasts.
+fn app_window(app: &AppHandle) -> AppWindow {
+    #[cfg(target_os = "macos")]
+    {
+        // An unbundled dev build has no bundle of its own to post as, so it posts as Terminal, as Tauri's plugin does...
+        let bundle = if tauri::is_dev() {
+            "com.apple.Terminal"
+        } else {
+            &app.config().identifier
+        };
+        if let Err(error) = mac_notification_sys::set_application(bundle) {
+            tracing::warn!(%error, "notifications will post as another app");
+        }
+        AppWindow::new(std::sync::Arc::new(mac_shell::MacShell { app: app.clone() }))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        AppWindow::none()
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod mac_shell {
+    use app::services::app_window::Shell;
+    use mac_notification_sys::{Notification, NotificationResponse};
+    use tauri::{AppHandle, Manager};
+    use tokio::sync::oneshot;
+
+    use super::WINDOW;
+
+    pub struct MacShell {
+        pub app: AppHandle,
+    }
+
+    impl Shell for MacShell {
+        fn is_in_front(&self) -> bool {
+            self.app
+                .get_webview_window(WINDOW)
+                .and_then(|window| window.is_focused().ok())
+                .unwrap_or(false)
+        }
+
+        fn notify(&self, title: &str, message: &str) -> oneshot::Receiver<()> {
+            let (clicked, heard) = oneshot::channel();
+            let (title, message) = (title.to_owned(), message.to_owned());
+            // Waiting for the click blocks until the user clicks or dismisses it...
+            std::thread::spawn(move || {
+                match Notification::new()
+                    .title(&title)
+                    .message(&message)
+                    .wait_for_click(true)
+                    .send()
+                {
+                    Ok(NotificationResponse::Click) => {
+                        let _ = clicked.send(());
+                    }
+                    Ok(_) => {}
+                    Err(error) => tracing::warn!(%error, "could not show a notification"),
+                }
+            });
+            heard
+        }
+
+        fn bring_forward(&self) {
+            if let Some(window) = self.app.get_webview_window(WINDOW) {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }
+    }
 }
 
 /// The macOS menu bar: About, Quit and the Edit items that copy and paste in the webview. It

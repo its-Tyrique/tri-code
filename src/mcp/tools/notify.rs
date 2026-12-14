@@ -2,7 +2,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::Outcome;
+use crate::actions;
 use crate::models::Window;
+use crate::services::app_window::AppWindow;
 use crate::services::page_events::{PageEvent, PageEvents};
 
 pub const NAME: &str = "notify";
@@ -30,7 +32,8 @@ pub fn spec() -> Value {
     )
 }
 
-/// Shows the notice on every open page. With none open, the agent hears nobody saw it.
+/// With tri-code in the background, shows the notice as a notification from the OS, whose click puts the
+/// Window in front. Otherwise shows it on every open page; with none open, the agent hears nobody saw it.
 pub async fn handle(caller: &Window, input: Input) -> Outcome {
     let message = input.message.split_whitespace().collect::<Vec<_>>().join(" ");
     if message.is_empty() {
@@ -38,6 +41,20 @@ pub async fn handle(caller: &Window, input: Input) -> Outcome {
     }
     if message.chars().count() > MAX_CHARS {
         return Ok(Err(format!("message is longer than {MAX_CHARS} characters")));
+    }
+
+    if let Some(shell) = laravel::resolve::<AppWindow>().await?.in_background() {
+        let clicked = shell.notify(&caller.title(), &message);
+        let window_id = caller.id;
+        laravel::task::spawn(async move {
+            if clicked.await.is_ok() {
+                shell.bring_forward();
+                if let Err(error) = actions::windows::show(window_id).await {
+                    tracing::warn!(%error, window_id, "could not show the Window a notification named");
+                }
+            }
+        });
+        return Ok(Ok("shown as a notification".into()));
     }
 
     let seen_by = laravel::resolve::<PageEvents>().await?.tell(PageEvent::Notice {

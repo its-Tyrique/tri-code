@@ -27,6 +27,11 @@ tokio = { version = "1", features = ["fs", "io-std", "io-util", "macros", "net",
 tracing = "0.1"
 vt100 = "0.18.1"
 
+# Agent notices while tri-code is in the background (src/bin/desktop.rs): it reports the click,
+# which Tauri's notification plugin can't on desktop.
+[target.'cfg(target_os = "macos")'.dependencies]
+mac-notification-sys = "0.6"
+
 [build-dependencies]
 tauri-build = "2"
 
