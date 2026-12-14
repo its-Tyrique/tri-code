@@ -304,6 +304,74 @@ pub async fn commit(environment: &Environment, folder: &str, message: &str) -> R
     git(environment, folder, &["commit", "-q", "-F", "-"], Some(message), 60).await
 }
 
+/// What Undo needs to put a discarded file back: its content as a blob in git's object store,
+/// or none when there was no file to save (it was deleted, or was a folder).
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Saved {
+    pub path: String,
+    pub blob: Option<String>,
+}
+
+/// Throws away `change`'s changes, saving the file's content first so Undo can put it back:
+/// - an untracked file is deleted;
+/// - a file new in the index, or a staged rename's new path, is removed (a rename's old path comes back);
+/// - a staged file is restored from HEAD, in the index and the working tree;
+/// - any other file is restored from the index.
+pub async fn discard(environment: &Environment, folder: &str, change: &Change) -> Result<Saved, String> {
+    let path = change.path.as_str();
+    let blob = if path.ends_with('/') {
+        None
+    } else {
+        read(environment, folder, &["hash-object", "-w", "--", path], false)
+            .await
+            .ok()
+            .map(|blob| blob.trim().to_owned())
+            .filter(|blob| !blob.is_empty())
+    };
+    let index = change.code.chars().next().unwrap_or(' ');
+
+    match index {
+        '?' => git(environment, folder, &["clean", "-f", "-d", "-q", "--", path], None, 20).await?,
+        'A' => git(environment, folder, &["rm", "-f", "-q", "--", path], None, 20).await?,
+        'R' => {
+            git(environment, folder, &["rm", "-f", "-q", "--", path], None, 20).await?;
+            if let Some(from) = &change.from {
+                let restore = ["restore", "--source=HEAD", "--staged", "--worktree", "--", from];
+                git(environment, folder, &restore, None, 20).await?;
+            }
+        }
+        ' ' => git(environment, folder, &["restore", "--worktree", "--", path], None, 20).await?,
+        _ => {
+            let restore = ["restore", "--source=HEAD", "--staged", "--worktree", "--", path];
+            git(environment, folder, &restore, None, 20).await?;
+        }
+    }
+
+    Ok(Saved {
+        path: path.to_owned(),
+        blob,
+    })
+}
+
+/// Undoes a discard: writes the saved blob back to its file, or deletes the file when there was none.
+pub async fn restore_saved(environment: &Environment, folder: &str, saved: &Saved) -> Result<(), String> {
+    let blob = saved.blob.as_deref().unwrap_or("");
+    let command = ["sh", "-c", RESTORE, "sh", folder, &saved.path, blob];
+
+    let result = execution::run(environment, &command, Duration::from_secs(20))
+        .await
+        .map_err(|Unreachable(message)| message)?;
+    if !result.successful() {
+        return Err(execution::failure_message(&result, "git"));
+    }
+    Ok(())
+}
+
+/// Bytes, not text, go back to the file: it may be binary.
+const RESTORE: &str = r#"cd "$1" || exit 1
+if [ -z "$3" ]; then exec rm -f -- "$2"; fi
+mkdir -p -- "$(dirname -- "$2")" && git cat-file blob "$3" > "$2""#;
+
 /// The arguments, then `--` and the paths, so no path is read as an option.
 fn with_paths<'a>(arguments: &[&'a str], paths: &'a [String]) -> Vec<&'a str> {
     let mut all = arguments.to_vec();

@@ -1,18 +1,22 @@
 <script lang="ts">
     import DiffPane from '@/components/DiffPane.svelte';
     import Button from '@/components/ui/Button.svelte';
+    import Modal from '@/components/ui/Modal.svelte';
     import {
         type Change,
         commit,
+        discard,
         fetchGitStatus,
         type GitStatus,
+        type Saved,
         sideLetter,
         splitPath,
         stage,
+        undoDiscard,
         unstage,
     } from '@/lib/git';
     import { matchesShortcut, shortcutFor, shortcutLabel } from '@/lib/shortcuts';
-    import { Minus, Plus, RefreshCw } from '@lucide/svelte';
+    import { Minus, Plus, RefreshCw, Undo2, X } from '@lucide/svelte';
     import { untrack } from 'svelte';
 
     interface Props {
@@ -29,6 +33,10 @@
     let isBusy = $state(false);
     let message = $state('');
     let selected = $state<{ list: Side; path: string } | null>(null);
+    // The file waiting for the user to confirm its discard.
+    let discarding = $state<Change | null>(null);
+    // Discards that Undo can still put back, the latest last; they last while the Window is open.
+    let undos = $state<Saved[]>([]);
 
     const staged = $derived(status?.changes.filter((change) => change.staged) ?? []);
     const unstaged = $derived(status?.changes.filter((change) => change.unstaged) ?? []);
@@ -70,6 +78,20 @@
             isBusy = false;
             if (actionError) void refresh();
         }
+    }
+
+    async function discardChanges(path: string) {
+        await act(async () => {
+            const { status: after, saved } = await discard(windowId, path);
+            undos = [...undos, saved];
+            return after;
+        });
+    }
+
+    async function undoLast() {
+        const saved = undos.at(-1);
+        if (!saved) return;
+        if (await act(() => undoDiscard(windowId, saved))) undos = undos.slice(0, -1);
     }
 
     async function commitStaged() {
@@ -116,6 +138,18 @@
                 <span class="text-muted-foreground">{folder}</span>{name}
             </span>
         </button>
+        {#if side === 'unstaged'}
+            <button
+                type="button"
+                class="invisible grid size-5 shrink-0 place-items-center rounded text-muted-foreground group-hover:visible hover:bg-secondary hover:text-destructive focus-visible:visible"
+                aria-label={`Discard ${change.path}`}
+                title="Discard"
+                disabled={isBusy}
+                onclick={() => (discarding = change)}
+            >
+                <Undo2 size={14} />
+            </button>
+        {/if}
         <button
             type="button"
             class="invisible grid size-5 shrink-0 place-items-center rounded text-muted-foreground group-hover:visible hover:bg-secondary hover:text-foreground focus-visible:visible"
@@ -150,7 +184,7 @@
     </ul>
 {/snippet}
 
-<div class="flex h-full flex-col text-xs">
+<div class="relative flex h-full flex-col text-xs">
     <div class="flex h-8.5 shrink-0 items-center gap-2 border-b border-border pr-2 pl-2.5">
         {#if status}
             <span class="min-w-0 truncate font-mono text-[11px] text-foreground">{status.branch}</span>
@@ -230,4 +264,58 @@
             {/if}
         </div>
     {/if}
+
+    {#if undos.length > 0}
+        {@const last = undos.at(-1)}
+        <div
+            class="absolute right-3 bottom-3 flex items-center gap-2.5 rounded-md bg-secondary py-1.5 pr-1.5 pl-2.5 shadow-[0_18px_50px_-12px_var(--shadow)]"
+            role="status"
+        >
+            <span>Discarded <span class="font-mono text-[11px]">{last ? splitPath(last.path).name : ''}</span></span>
+            <button
+                type="button"
+                class="text-primary hover:underline disabled:opacity-50"
+                disabled={isBusy}
+                onclick={undoLast}
+            >
+                Undo
+            </button>
+            <button
+                type="button"
+                class="grid size-5 place-items-center rounded text-muted-foreground hover:text-foreground"
+                aria-label="Forget the discards"
+                title="Dismiss"
+                onclick={() => (undos = [])}
+            >
+                <X size={12} />
+            </button>
+        </div>
+    {/if}
 </div>
+
+{#if discarding}
+    {@const change = discarding}
+    <Modal
+        title="Discard the changes to {splitPath(change.path).name}?"
+        width={420}
+        onClose={() => (discarding = null)}
+    >
+        <p class="leading-normal text-muted-foreground">
+            {change.code === '??' ? 'The file is deleted.' : 'Its changes are thrown away.'}
+            Undo puts it back while this Window is open.
+        </p>
+
+        {#snippet footer(close)}
+            <Button variant="ghost" onclick={close}>Cancel</Button>
+            <Button
+                variant="danger"
+                onclick={() => {
+                    close();
+                    void discardChanges(change.path);
+                }}
+            >
+                Discard
+            </Button>
+        {/snippet}
+    </Modal>
+{/if}
