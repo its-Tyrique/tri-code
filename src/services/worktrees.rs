@@ -6,6 +6,7 @@ use laravel::model::create;
 use serde::Serialize;
 
 use crate::models::{Environment, Project};
+use crate::services::execution::quote;
 use crate::services::git;
 
 /// One entry of `git worktree list`.
@@ -121,6 +122,171 @@ async fn adopt(repo: &Project, checkout: &Checkout) -> laravel::Result<Project> 
     .await
 }
 
+/// An ignored file New worktree offers to copy into the new checkout.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct IgnoredFile {
+    pub path: String,
+    pub size: u64,
+}
+
+/// What is offered as ignored files worth copying, as main offers them: env files, local databases
+/// and data files, never what a build or an install makes again.
+const WANTED: [&str; 12] = [
+    "**/.env*",
+    "**/*.db",
+    "**/*.sqlite",
+    "**/*.sqlite3",
+    ".dev/*.conf.json",
+    "**/*.csv",
+    "**/*.tsv",
+    "**/*.parquet",
+    "**/*.jsonl",
+    "**/*.ndjson",
+    "**/*.xlsx",
+    "**/data/**",
+];
+
+/// Folders a build or an install makes again: never copied, never offered.
+pub const REBUILDABLE: [&str; 12] = [
+    "node_modules",
+    "target",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".next",
+    ".turbo",
+    ".gradle",
+    "dist",
+    "build",
+    "out",
+    ".cache",
+];
+
+/// The most ignored files offered, so a huge data folder doesn't flood the dialog.
+const MOST_OFFERED: usize = 500;
+
+/// The ignored files in the repo worth copying, with their sizes, by path.
+pub async fn ignored(environment: &Environment, folder: &str) -> Result<Vec<IgnoredFile>, String> {
+    let mut command = vec![
+        "sh".to_owned(),
+        "-c".to_owned(),
+        IGNORED.to_owned(),
+        "sh".to_owned(),
+        folder.to_owned(),
+    ];
+    command.extend(WANTED.iter().map(|pattern| format!(":(glob){pattern}")));
+    command.extend(
+        REBUILDABLE
+            .iter()
+            .map(|folder| format!(":(exclude,glob)**/{folder}/**")),
+    );
+    let command: Vec<&str> = command.iter().map(String::as_str).collect();
+    let output = git::run(environment, &command, None, 30, false).await?;
+
+    let mut files: Vec<IgnoredFile> = output
+        .lines()
+        .filter_map(|line| {
+            let (size, path) = line.split_once('\t')?;
+            Some(IgnoredFile {
+                path: path.to_owned(),
+                size: size.trim().parse().ok()?,
+            })
+        })
+        .collect();
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    files.truncate(MOST_OFFERED);
+    Ok(files)
+}
+
+const IGNORED: &str = r#"cd "$1" || exit 1
+shift
+printf '\000tri-code-git\000'
+git ls-files -z --others --ignored --exclude-standard -- "$@" | xargs -0 sh -c 'for f; do [ -f "$f" ] && printf "%s\t%s\n" "$(wc -c < "$f" | tr -d " ")" "$f"; done' sh"#;
+
+/// The repo's local branches, for checking out one that exists.
+pub async fn branches(environment: &Environment, folder: &str) -> Result<Vec<String>, String> {
+    let output = git::read(
+        environment,
+        folder,
+        &["for-each-ref", "--format=%(refname:short)", "refs/heads"],
+        false,
+    )
+    .await?;
+    Ok(output.lines().map(str::to_owned).collect())
+}
+
+/// Whether git takes `branch` as a branch name.
+pub async fn is_branch_name(environment: &Environment, folder: &str, branch: &str) -> bool {
+    git::read(environment, folder, &["check-ref-format", "--branch", branch], false)
+        .await
+        .is_ok()
+}
+
+/// Checks `branch` out into `folder`: a new branch from HEAD, or one the repo has.
+pub async fn add(
+    environment: &Environment,
+    repo: &str,
+    folder: &str,
+    branch: &str,
+    is_new: bool,
+) -> Result<(), String> {
+    let arguments = if is_new {
+        vec!["worktree", "add", "-q", "-b", branch, folder]
+    } else {
+        vec!["worktree", "add", "-q", folder, branch]
+    };
+    git::git(environment, repo, &arguments, None, 120).await
+}
+
+/// Copies `files`, paths inside `from`, to the same places in `to`. A path that would leave the
+/// folder is refused before anything is copied.
+pub async fn copy_files(environment: &Environment, from: &str, to: &str, files: &[String]) -> Result<(), String> {
+    if let Some(file) = files.iter().find(|file| leaves(file)) {
+        return Err(format!("{file} is not inside the repo."));
+    }
+    if files.is_empty() {
+        return Ok(());
+    }
+    let mut command = vec!["sh", "-c", COPY, "sh", from, to];
+    command.extend(files.iter().map(String::as_str));
+    git::run(environment, &command, None, 120, false).await.map(|_| ())
+}
+
+const COPY: &str = r#"from=$1; to=$2; shift 2
+printf '\000tri-code-git\000'
+for f; do
+  if [ -f "$from/$f" ]; then mkdir -p "$(dirname -- "$to/$f")" && cp -p -- "$from/$f" "$to/$f" || exit 1; fi
+done"#;
+
+/// Whether a path to copy would leave the repo's folder.
+pub fn leaves(path: &str) -> bool {
+    path.is_empty() || path.starts_with('/') || path.split('/').any(|part| part == "..")
+}
+
+/// The setup script as one command line: `{repo}`, `{worktree}` and `{branch}` filled in (quoted
+/// for the shell), blank lines dropped, stopping at the first line that fails and leaving a shell in
+/// the new checkout then. None when there is nothing to run.
+pub fn setup_line(script: &str, repo: &str, worktree: &str, branch: &str) -> Option<String> {
+    let lines: Vec<String> = script
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            line.replace("{repo}", &quote(repo))
+                .replace("{worktree}", &quote(worktree))
+                .replace("{branch}", &quote(branch))
+        })
+        .map(|line| format!("{{ {line}; }}"))
+        .collect();
+    if lines.is_empty() {
+        return None;
+    }
+    Some(format!(
+        r#"{} || {{ printf '\n%s\n' '[setup stopped: this shell is in the new worktree; exit closes it]'; exec "${{SHELL:-/bin/sh}}" -l; }}"#,
+        lines.join(" && ")
+    ))
+}
+
 /// The folder a new Worktree of `repo` goes to: `<repo>.worktrees/<branch less the prefix>`, any `/`
 /// left in the name made `-`.
 pub fn folder_for(repo: &str, branch: &str, prefix: Option<&str>) -> String {
@@ -217,6 +383,28 @@ mod tests {
         );
         assert_eq!(folder_for("/code/app", "feat/x", None), "/code/app.worktrees/feat-x");
         assert_eq!(unprefixed("waldo/", Some("waldo/")), "waldo/");
+    }
+
+    #[test]
+    fn the_setup_script_stops_at_the_first_failure_and_quotes_what_it_fills_in() {
+        let line = setup_line(
+            "cp {repo}/.env {worktree}/\n\n  bun install  \n",
+            "/code/my app",
+            "/w",
+            "b",
+        )
+        .unwrap();
+        assert!(line.starts_with("{ cp '/code/my app'/.env /w/; } && { bun install; } || {"));
+        assert!(line.ends_with(r#"exec "${SHELL:-/bin/sh}" -l; }"#));
+        assert_eq!(setup_line(" \n ", "/r", "/w", "b"), None);
+    }
+
+    #[test]
+    fn a_file_to_copy_never_leaves_the_repo() {
+        assert!(leaves("../secrets"));
+        assert!(leaves("/etc/passwd"));
+        assert!(leaves("a/../../b"));
+        assert!(!leaves(".env.local"));
     }
 
     #[test]

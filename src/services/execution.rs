@@ -81,6 +81,9 @@ pub async fn run_with_input(
 pub async fn window_shell(window: &Window) -> laravel::Result<Shell> {
     let project = Project::find_or_fail(window.project_id).await?;
     let environment = Environment::find_or_fail(project.environment_id).await?;
+    if window.command.as_deref() == Some(commands::SETUP) {
+        return setup_shell(&project, &environment).await;
+    }
     let command = window
         .command
         .as_deref()
@@ -149,6 +152,46 @@ pub fn shell(environment: &Environment, folder: &str, command: &Command) -> Shel
 }
 
 /// `shell`, running the command line `line` of the Command named `name`.
+/// A new Worktree's setup window: its repo's setup script, once, in the checkout. It ends when the
+/// script succeeds; a failure leaves a shell there.
+async fn setup_shell(worktree: &Project, environment: &Environment) -> laravel::Result<Shell> {
+    let repo = match worktree.parent_id {
+        Some(id) => Some(Project::find_or_fail(id).await?),
+        None => None,
+    };
+    let line = repo
+        .as_ref()
+        .and_then(|repo| {
+            let script = repo.setup.as_deref()?;
+            let branch = worktree.branch.as_deref().unwrap_or_default();
+            crate::services::worktrees::setup_line(script, &repo.path, &worktree.path, branch)
+        })
+        .unwrap_or_else(|| "true".to_owned());
+
+    let Some(destination) = &environment.destination else {
+        let mut shell = login_shell(Some(&worktree.path));
+        shell.args = vec!["-l".into(), "-c".into(), line];
+        return Ok(shell);
+    };
+    let ssh = ssh();
+    let args = vec![
+        "-t".to_owned(),
+        "-o".to_owned(),
+        format!("ConnectTimeout={}", connect_timeout_seconds(&ssh)),
+        destination.clone(),
+        format!(
+            r#"cd -- {} && exec "$SHELL" -l -c {}"#,
+            quote(&worktree.path),
+            quote(&line)
+        ),
+    ];
+    Ok(Shell {
+        program: ssh.program,
+        args,
+        ..login_shell(None)
+    })
+}
+
 fn shell_running(environment: &Environment, folder: &str, name: &str, line: &str) -> Shell {
     let Some(destination) = &environment.destination else {
         let mut shell = login_shell(Some(folder));

@@ -1,4 +1,4 @@
-import { sendJson } from './http';
+import { getJson, sendJson } from './http';
 import type { Project } from '@/types/workspace';
 
 /** What git says of one Worktree row (`src/services/worktrees.rs`). */
@@ -69,4 +69,46 @@ export function labelOf(worktree: Project, repo: Project | undefined, state: Wor
 /** A Worktree's tile on the collapsed rail: the first letters of the label's last part. */
 export function tileLabel(label: Label): string {
     return label.text.split('/').pop()?.slice(0, 2) || '?';
+}
+
+/** An ignored file New worktree offers to copy into the new checkout. */
+export interface IgnoredFile {
+    path: string;
+    size: number;
+}
+
+/** What New worktree starts from, as `GET /projects/{project}/worktree-form` answers. */
+export interface WorktreeForm {
+    branchPrefix: string | null;
+    setup: string | null;
+    /** The ignored files ticked last time. */
+    copyIgnored: string[];
+    ignored: IgnoredFile[];
+    branches: string[];
+}
+
+export function fetchWorktreeForm(repoId: number): Promise<WorktreeForm> {
+    return getJson(`/projects/${repoId}/worktree-form`, 'The repo could not be read.');
+}
+
+/** The files to tick at first: last time's ticks that are still there, else every env file. */
+export function initialTicks(form: WorktreeForm): Set<string> {
+    const paths = form.ignored.map((file) => file.path);
+    const kept = form.copyIgnored.filter((path) => paths.includes(path));
+    if (form.copyIgnored.length > 0) return new Set(kept);
+    return new Set(paths.filter((path) => /(^|\/)\.env[^/]*$/.test(path)));
+}
+
+/** The whole branch name: the prefix before what was typed, unless it is typed already. */
+export function fullBranch(typed: string, prefix: string): string {
+    const name = typed.trim();
+    if (name === '' || prefix === '' || name.startsWith(prefix)) return name;
+    return `${prefix}${name}`;
+}
+
+/** A file size as the dialog shows it: B, KB or MB. */
+export function sizeLabel(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }

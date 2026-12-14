@@ -16,6 +16,7 @@
         Server,
         Settings,
         Trash2,
+        GitBranchPlus,
     } from '@lucide/svelte';
     import { inputClass } from '@/lib/ui';
     import { labelOf, lookOf, type Scan, scanWorktrees, tileLabel, worktreesOf } from '@/lib/worktrees';
@@ -26,6 +27,8 @@
         environments: Environment[];
         openProjectId: number | null;
         onOpenProject: () => void;
+        /** Opens New worktree for a repo. */
+        onNewWorktree: (repo: Project) => void;
         onOpenSettings: () => void;
         /** The sidebar's inline style: its colour and blur at the bars' Transparency. */
         style?: string;
@@ -34,7 +37,16 @@
         onToggle: () => void;
     }
 
-    let { environments, openProjectId, onOpenProject, onOpenSettings, style, collapsed, onToggle }: Props = $props();
+    let {
+        environments,
+        openProjectId,
+        onOpenProject,
+        onNewWorktree,
+        onOpenSettings,
+        style,
+        collapsed,
+        onToggle,
+    }: Props = $props();
 
     let allProjects = $derived(environments.flatMap((environment) => environment.projects));
     // A Worktree is listed under its repo's row, never on its own.
@@ -449,6 +461,14 @@
                 <Pencil size={14} />Rename
             </button>
             {#if target.kind === 'project'}
+                <button
+                    class="flex items-center gap-2 rounded-[5px] px-2 py-1.25 text-left text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground focus:bg-accent focus:text-foreground focus:outline-none"
+                    role="menuitem"
+                    onclick={() => onNewWorktree(lookOf(target.project, allProjects))}
+                >
+                    <GitBranchPlus size={14} />New worktree…
+                    <span class="ml-auto pl-4"><Shortcut keys={shortcutFor('newWorktree')} /></span>
+                </button>
                 <button
                     class="flex items-center gap-2 rounded-[5px] px-2 py-1.25 text-left text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground focus:bg-accent focus:text-foreground focus:outline-none"
                     role="menuitem"
