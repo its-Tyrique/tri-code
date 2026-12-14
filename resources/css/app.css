@@ -34,6 +34,8 @@
     --success: #9ece6a;
     --warning: #e0af68;
     --violet: #bb9af7;
+    /* Tokyo Night's aqua green: the Hold Hints' keycaps. */
+    --aqua: #73daca;
     --border: #24272f;
     --input: #24272f;
     --ring: var(--primary);
@@ -70,6 +72,7 @@
     --success: #3d7a1c;
     --warning: #9a6400;
     --violet: #7c4dbd;
+    --aqua: #1f7a6d;
     --border: #d9dce3;
     --input: #d9dce3;
     --scrim: rgb(30 34 44 / 0.35);
@@ -107,6 +110,7 @@
     --color-success: var(--success);
     --color-warning: var(--warning);
     --color-violet: var(--violet);
+    --color-aqua: var(--aqua);
     --color-border: var(--border);
     --color-input: var(--input);
     --color-ring: var(--ring);
