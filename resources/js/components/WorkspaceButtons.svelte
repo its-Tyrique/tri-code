@@ -1,4 +1,5 @@
 <script lang="ts">
+    import HoldFace from '@/components/HoldFace.svelte';
     import { shortcutFor, shortcutLabel, workspaceAction, workspaces } from '@/lib/shortcuts';
     import { goToWorkspace } from '@/lib/windows';
     import type { Project } from '@/types/workspace';
@@ -33,7 +34,7 @@
             aria-current={isActive}
             onclick={() => !isActive && goToWorkspace(project.id, workspace)}
         >
-            {workspace + 1}
+            <HoldFace keys={shortcutFor(workspaceAction('goToWorkspace', workspace))}>{workspace + 1}</HoldFace>
             {#if hasWindows}
                 <span class="absolute bottom-0.5 left-1/2 size-0.75 -translate-x-1/2 rounded-full bg-current"></span>
             {/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
     import CommandIcon from '@/components/CommandIcon.svelte';
     import GitView from '@/components/GitView.svelte';
+    import HoldFace from '@/components/HoldFace.svelte';
     import Terminal from '@/components/Terminal.svelte';
     import { shortcutFor, shortcutLabel } from '@/lib/shortcuts';
     import { surfaceStyle } from '@/lib/transparency';
@@ -62,7 +63,7 @@
             aria-label="Close window"
             onclick={() => closeWindow(window.id)}
         >
-            <X size={14} />
+            <HoldFace keys={shortcutFor('closeWindow')} when={isFocused}><X size={14} /></HoldFace>
         </button>
     </header>
     <div class="min-h-0 grow">

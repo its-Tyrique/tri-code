@@ -1,9 +1,10 @@
 <script lang="ts">
     import Backdrop from '@/components/Backdrop.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
+    import { hold } from '@/lib/hold.svelte';
     import WindowFrame from '@/components/WindowFrame.svelte';
     import { neighbour, type Direction } from '@/lib/neighbour';
-    import { shortcutFor, workspaceAction } from '@/lib/shortcuts';
+    import { type KeyAction, shortcutFor, workspaceAction } from '@/lib/shortcuts';
     import { tile } from '@/lib/tile';
     import type { Window } from '@/types/workspace';
 
@@ -38,6 +39,20 @@
     let rects = $derived(tile(windows.length, ratio, width, height, gap));
 
     /** The Window beside the focused one that way, as laid out now, or null when there is none. */
+    const focusActions: [KeyAction, Direction][] = [
+        ['focusLeft', 'left'],
+        ['focusDown', 'down'],
+        ['focusUp', 'up'],
+        ['focusRight', 'right'],
+    ];
+
+    /** The focus key that lands on this Window from the focused one, if any. */
+    function jumpKey(id: number): string | undefined {
+        if (id === focusedWindowId) return undefined;
+        const found = focusActions.find(([, direction]) => neighbourOf(direction) === id);
+        return found ? shortcutFor(found[0]) : undefined;
+    }
+
     export function neighbourOf(direction: Direction): number | null {
         const from = windows.findIndex((window) => window.id === focusedWindowId);
         return windows[neighbour(rects, from, direction)]?.id ?? null;
@@ -76,6 +91,19 @@
                 {frosted}
                 {codeFont}
             />
+            {@const jump = hold.shown ? jumpKey(window.id) : undefined}
+            {#if jump}
+                <!-- Hold Hints: the window a focus key lands on carries that key, large. -->
+                <div
+                    class="pointer-events-none absolute z-10 grid place-items-center"
+                    style:left="{rects[index].x}px"
+                    style:top="{rects[index].y}px"
+                    style:width="{rects[index].width}px"
+                    style:height="{rects[index].height}px"
+                >
+                    <Shortcut keys={jump} held big />
+                </div>
+            {/if}
         {/if}
     {:else}
         <div class="grid h-full place-items-center text-muted-foreground">
