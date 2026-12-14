@@ -5,7 +5,7 @@
     import ProjectIcon from '@/components/ProjectIcon.svelte';
     import FinishWorktreeDialog from '@/components/FinishWorktreeDialog.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
-    import { shortcutFor } from '@/lib/shortcuts';
+    import { shortcutFor, shortcutLabel } from '@/lib/shortcuts';
     import RemoveDialog from '@/components/RemoveDialog.svelte';
     import {
         ChevronDown,
@@ -19,6 +19,7 @@
         Trash2,
         GitBranchPlus,
         GitMerge,
+        X,
     } from '@lucide/svelte';
     import { inputClass } from '@/lib/ui';
     import { labelOf, lookOf, type Scan, scanWorktrees, tileLabel, worktreesOf } from '@/lib/worktrees';
@@ -62,6 +63,8 @@
     let scans = $state<Record<number, Scan>>({});
     // The Worktree Finish is asked about; null while the dialog is shut.
     let finishing = $state<Project | null>(null);
+    const rowAction =
+        'grid size-5 place-items-center rounded text-muted-foreground transition-colors duration-100 hover:bg-background/60 hover:text-foreground';
 
     async function scanAll() {
         for (const repo of untrack(() => repos)) {
@@ -377,37 +380,89 @@
                                     </div>
                                 {:else}
                                     {@const label = isWorktree ? labelFor(project) : null}
-                                    <button
-                                        class="flex w-full items-center gap-2 rounded-md p-1 text-left transition-colors duration-100 hover:bg-accent aria-[current=true]:font-medium aria-[current=true]:text-foreground {isWorktree
-                                            ? 'pl-5 text-muted-foreground'
-                                            : ''}"
-                                        title={label ? `${label.tip}\n${project.path}` : project.path}
-                                        aria-current={project.id === openProjectId}
-                                        style:background={openBackground(project)}
-                                        onclick={() => open(project)}
-                                        oncontextmenu={(event) => showMenu(event, { kind: 'project', project })}
-                                    >
-                                        {#if label}
-                                            <span class="opacity-60">
-                                                <ProjectIcon project={lookOf(project, allProjects)} />
-                                            </span>
-                                            {#if label.isNamed}<span class="-mr-1 text-violet">◆</span>{/if}
-                                            <span class="min-w-0 grow truncate" class:text-warning={label.isMissing}>
-                                                {label.text}
-                                            </span>
-                                            {#if label.isMissing}
-                                                <span class="shrink-0 text-[11px] text-warning">not found</span>
-                                            {/if}
-                                        {:else}
-                                            <ProjectIcon {project} />
-                                            <span class="min-w-0 grow truncate">{project.name}</span>
-                                            {#if worktreesOf(project, allProjects).length > 0 && scans[project.id]?.branch}
-                                                <span class="shrink-0 font-mono text-[10.5px] text-muted-foreground">
-                                                    {scans[project.id]?.branch}
+                                    <div class="group relative">
+                                        <button
+                                            class="flex w-full items-center gap-2 rounded-md p-1 text-left transition-colors duration-100 hover:bg-accent aria-[current=true]:font-medium aria-[current=true]:text-foreground {isWorktree
+                                                ? 'pl-5 text-muted-foreground'
+                                                : ''}"
+                                            title={label ? `${label.tip}\n${project.path}` : project.path}
+                                            aria-current={project.id === openProjectId}
+                                            style:background={openBackground(project)}
+                                            onclick={() => open(project)}
+                                            oncontextmenu={(event) => showMenu(event, { kind: 'project', project })}
+                                        >
+                                            {#if label}
+                                                <span class="opacity-60">
+                                                    <ProjectIcon project={lookOf(project, allProjects)} />
                                                 </span>
+                                                {#if label.isNamed}<span class="-mr-1 text-violet">◆</span>{/if}
+                                                <span
+                                                    class="min-w-0 grow truncate"
+                                                    class:text-warning={label.isMissing}
+                                                >
+                                                    {label.text}
+                                                </span>
+                                                {#if label.isMissing}
+                                                    <span class="shrink-0 text-[11px] text-warning">not found</span>
+                                                {/if}
+                                            {:else}
+                                                <ProjectIcon {project} />
+                                                <span class="min-w-0 grow truncate">{project.name}</span>
+                                                {#if worktreesOf(project, allProjects).length > 0 && scans[project.id]?.branch}
+                                                    <span
+                                                        class="shrink-0 font-mono text-[10.5px] text-muted-foreground"
+                                                    >
+                                                        {scans[project.id]?.branch}
+                                                    </span>
+                                                {/if}
                                             {/if}
-                                        {/if}
-                                    </button>
+                                        </button>
+                                        <!-- As main has them: the row's own actions show while it is hovered. -->
+                                        <div
+                                            class="absolute inset-y-0 right-1 hidden items-center gap-0.5 rounded-md bg-accent pl-1 group-focus-within:flex group-hover:flex"
+                                        >
+                                            {#if isWorktree}
+                                                <button
+                                                    class={rowAction}
+                                                    title={project.copy
+                                                        ? 'Finish: copy the changes back and delete the copy'
+                                                        : 'Finish worktree'}
+                                                    aria-label="Finish {label?.text ?? project.name}"
+                                                    onclick={() => (finishing = project)}
+                                                >
+                                                    <X size={12} />
+                                                </button>
+                                            {:else}
+                                                <button
+                                                    class={rowAction}
+                                                    title="New worktree ({shortcutLabel(shortcutFor('newWorktree'))})"
+                                                    aria-label="New worktree of {project.name}"
+                                                    onclick={() => onNewWorktree(project)}
+                                                >
+                                                    <GitBranchPlus size={13} />
+                                                </button>
+                                                <button
+                                                    class={rowAction}
+                                                    title="Appearance"
+                                                    aria-label="Appearance of {project.name}"
+                                                    onclick={(event) => {
+                                                        const box = event.currentTarget.getBoundingClientRect();
+                                                        startAppearing(project, box.left, box.bottom);
+                                                    }}
+                                                >
+                                                    <Palette size={12} />
+                                                </button>
+                                                <button
+                                                    class={rowAction}
+                                                    title="Remove project"
+                                                    aria-label="Remove {project.name}"
+                                                    onclick={() => startRemoving({ kind: 'project', project })}
+                                                >
+                                                    <X size={12} />
+                                                </button>
+                                            {/if}
+                                        </div>
+                                    </div>
                                 {/if}
                             {:else}
                                 <p class="py-1 pl-5.5 text-xs text-muted-foreground">No projects yet</p>

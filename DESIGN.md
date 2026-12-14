@@ -82,7 +82,7 @@ What a Project's Windows sit on, drawn behind them on the Canvas (`components/Ba
 - **Presets**: None (the plain canvas), Aurora, Blueprint, Rings and Dusk, each drawn from the Project's colour; Dusk uses the theme's `--dusk-a…d`.
 - **Dim**: the canvas colour laid over the Backdrop, 0 to 85% in steps of 5. The default is 0.
 - **Accent**: the Project's colour, from eight swatches or a custom colour.
-- **The popover**: opened from a Project's right-click menu in the sidebar (Appearance…); a press outside or Escape closes it. A menu-sized popover: 256px wide, radius 8, `popover`, with uppercase section labels.
+- **The popover**: opened from a Project's right-click menu in the sidebar (Appearance…), or the palette among the row's hover actions; a press outside or Escape closes it. A menu-sized popover: 256px wide, radius 8, `popover`, with uppercase section labels.
 
 Not yet: uploaded images, the Backdrop Effect, Transparency, and the Gap, which come with Settings.
 
@@ -150,3 +150,8 @@ Not yet: the other pages, and the Look's Style (density, corners, window look), 
 ## Not yet
 
 The old app's other themes, density, corner and window styles, text size and custom fonts come with Settings. Until then the values above are the only ones.
+
+## Sidebar row actions
+
+As on main, a Project's row shows its own actions at its right end while it is hovered or holds focus, over a strip of `accent` so a branch label under them is covered rather than squeezed. Each is a 20px icon button, `muted-foreground`, turning `foreground` on `background` at 60% when hovered. A repo's row has New worktree (its title names the shortcut), Appearance and Remove; a Worktree's row has Finish (×). The right-click menu keeps them all.
+
