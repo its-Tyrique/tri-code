@@ -64,6 +64,10 @@ _Avoid_: Workspace (on its own, which is one of the four window spaces), project
 The footer under the Canvas: the open Project's branch and what has changed in it, and tri-code's version. Its other items come with their modules.
 _Avoid_: Status bar, footer.
 
+**Command Palette**:
+The box `Mod+K` opens (`Alt+X` off a Mac, as on main), near the top of the Canvas: it runs any command by name. Empty, it lists recent picks, then every command by group (New, Window, Go to window, Workspace, Switch project, App); typing fuzzy-matches the titles, then their hints, best first. Built fresh each time it opens, so it offers only what applies now. Main's Go to File comes with an editor window to open files in.
+_Avoid_: Command menu, launcher, search.
+
 **Tab Strip**:
 The toolbar group after the workspace buttons: the active workspace's Windows in tiling order, the focused one underlined, then `+`. A tab only focuses a Window that exists, bringing back a Minimised one (dimmed and italic); a middle-click closes it. Windows on other workspaces are not listed. As main has it.
 _Avoid_: Tab bar, window list.

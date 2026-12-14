@@ -4,6 +4,8 @@
     import Canvas from '@/components/Canvas.svelte';
     import NewWindowMenu from '@/components/NewWindowMenu.svelte';
     import TabStrip from '@/components/TabStrip.svelte';
+    import CommandPalette from '@/components/CommandPalette.svelte';
+    import type { PaletteCommand } from '@/lib/palette';
     import NewWorktreeDialog from '@/components/NewWorktreeDialog.svelte';
     import OpenProjectDialog from '@/components/OpenProjectDialog.svelte';
     import SettingsDialog from '@/components/SettingsDialog.svelte';
@@ -17,7 +19,14 @@
     import { Toaster, toast } from 'svelte-sonner';
     import { markClosing } from '@/lib/closing';
     import type { Direction } from '@/lib/neighbour';
-    import { matchesShortcut, shortcutFor, workspaceOf, type KeyAction } from '@/lib/shortcuts';
+    import {
+        matchesShortcut,
+        shortcutFor,
+        workspaceAction,
+        workspaceOf,
+        workspaces,
+        type KeyAction,
+    } from '@/lib/shortcuts';
     import { setSidebarCollapsed } from '@/lib/settings';
     import { applyInterfaceFont, applyTheme } from '@/lib/theme';
     import { surfaceStyle } from '@/lib/transparency';
@@ -29,6 +38,7 @@
         goToWorkspace,
         maximizeWindow,
         minimizeWindow,
+        openGitWindow,
         openWindow,
         sendWindow,
     } from '@/lib/windows';
@@ -77,6 +87,98 @@
     // The repo New worktree makes a Worktree of; null while the dialog is shut.
     let worktreeRepo = $state<Project | null>(null);
     let isSettingsOpen = $state(false);
+    let isPaletteOpen = $state(false);
+
+    /** Everything the Command Palette can run now: what the toolbar, title bars and keys do. */
+    function paletteCommands(): PaletteCommand[] {
+        const list: PaletteCommand[] = [];
+        const add = (group: string, id: string, title: string, run: () => void, shortcut?: string, hint?: string) =>
+            list.push({ id, title, group, run, shortcut, hint });
+        const project = openProject;
+        if (project) {
+            for (const command of commands) {
+                add('New', `new-${command.id}`, `New ${command.name}`, () => openWindow(project.id, command.id));
+            }
+            add('New', 'new-git', 'New Git window', () => openGitWindow(project.id));
+        }
+        if (focused) {
+            const id = focused.id;
+            add('Window', 'close', 'Close window', () => closeWindow(id), shortcutFor('closeWindow'));
+            add('Window', 'minimize', 'Minimise window', () => minimizeWindow(id), shortcutFor('minimizeWindow'));
+            add(
+                'Window',
+                'maximize',
+                focused.isMaximized ? 'Restore window' : 'Maximise window',
+                () => maximizeWindow(id, !focused?.isMaximized),
+                shortcutFor('maximizeWindow'),
+            );
+            for (const workspace of workspaces) {
+                if (project && workspace !== project.workspace) {
+                    const action = workspaceAction('sendToWorkspace', workspace);
+                    add(
+                        'Window',
+                        `send-${workspace}`,
+                        `Send window to workspace ${workspace + 1}`,
+                        () => sendWindow(id, workspace),
+                        shortcutFor(action),
+                    );
+                }
+            }
+        }
+        const last = minimizedLast(windows);
+        if (last)
+            add(
+                'Window',
+                'restore',
+                'Bring back the last minimised window',
+                () => focusWindow(last.id),
+                shortcutFor('restoreWindow'),
+            );
+        for (const window of windows) {
+            const hint = window.minimizedAt ? 'minimised' : undefined;
+            add(
+                'Go to window',
+                `window-${window.id}`,
+                windowTitle(window, commands).name,
+                () => focusWindow(window.id),
+                undefined,
+                hint,
+            );
+        }
+        if (project) {
+            for (const workspace of workspaces) {
+                if (workspace === project.workspace) continue;
+                const action = workspaceAction('goToWorkspace', workspace);
+                add(
+                    'Workspace',
+                    `workspace-${workspace}`,
+                    `Go to workspace ${workspace + 1}`,
+                    () => goToWorkspace(project.id, workspace),
+                    shortcutFor(action),
+                );
+            }
+        }
+        for (const other of allProjects) {
+            if (other.id === openProjectId) continue;
+            const open = () =>
+                router.put('/open-project', { project: other.id }, { preserveScroll: true, preserveState: true });
+            add('Switch project', `project-${other.id}`, other.title ?? other.name, open, undefined, other.path);
+        }
+        add('App', 'open-project', 'Open project…', () => (isOpenProjectDialogOpen = true), shortcutFor('openProject'));
+        if (look) {
+            const repo = look;
+            add('App', 'new-worktree', 'New worktree…', () => (worktreeRepo = repo), shortcutFor('newWorktree'));
+        }
+        add('App', 'settings', 'Settings', () => (isSettingsOpen = true), shortcutFor('settings'));
+        add(
+            'App',
+            'sidebar',
+            settings.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar',
+            toggleSidebar,
+            shortcutFor('sidebar'),
+        );
+        return list;
+    }
     let canvas: ReturnType<typeof Canvas> | undefined = $state();
     let focused = $derived(windows.find((window) => window.id === focusedWindowId));
 
@@ -165,6 +267,8 @@
             toggleSidebar();
         } else if (matchesShortcut(event, shortcutFor('settings'))) {
             isSettingsOpen = true;
+        } else if (matchesShortcut(event, shortcutFor('palette'))) {
+            isPaletteOpen = !isPaletteOpen;
         } else if (
             isOnCanvas &&
             openProject &&
@@ -261,6 +365,10 @@
 {/if}
 {#if isOpenProjectDialogOpen}
     <OpenProjectDialog {environments} onClose={() => (isOpenProjectDialogOpen = false)} />
+{/if}
+
+{#if isPaletteOpen}
+    <CommandPalette commands={paletteCommands()} onClose={() => (isPaletteOpen = false)} />
 {/if}
 
 {#if isSettingsOpen}
