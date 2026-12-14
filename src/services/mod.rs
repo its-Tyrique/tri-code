@@ -1,3 +1,4 @@
+pub mod agent_launch;
 pub mod agent_listener;
 pub mod agent_registration;
 pub mod execution;

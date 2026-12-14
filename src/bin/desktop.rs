@@ -9,6 +9,10 @@ fn main() {
         app::services::terminal_host::run(&info_file);
         return;
     }
+    if app::mcp::bridge::hook_requested() {
+        app::mcp::bridge::run_session_hook();
+        return;
+    }
     if app::mcp::bridge::requested() {
         app::mcp::bridge::run();
         return;

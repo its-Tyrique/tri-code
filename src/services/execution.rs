@@ -14,8 +14,8 @@ use laravel::time::ExactDuration;
 use crate::config::commands::{self, Command};
 use crate::config::ssh::Ssh;
 use crate::models::{Environment, Project, Window, WindowToken};
-use crate::services::agent_listener::{AgentListener, MCP_PATH};
-use crate::services::agent_registration;
+use crate::services::agent_launch;
+use crate::services::agent_listener::AgentListener;
 use crate::services::terminal_host::Shell;
 
 /// The program didn't run to an end: ssh couldn't reach the Environment, the run outlasted its
@@ -75,10 +75,7 @@ pub async fn window_shell(window: &Window) -> laravel::Result<Shell> {
     // Never a port the app failed to get: whatever has it would be sent the token...
     let listener = laravel::resolve::<AgentListener>().await?;
     let connects = environment.destination.is_none() && command.id == "claude" && listener.url.is_some();
-    let line = match connects {
-        true => format!("{} --mcp-config {}", command.command, quote(&claude_mcp_config())),
-        false => command.command.to_owned(),
-    };
+    let line = agent_launch::command_line(window, command, connects).await?;
 
     let mut shell = shell_running(&environment, &project.path, command.name, &line);
     shell
@@ -92,21 +89,6 @@ pub async fn window_shell(window: &Window) -> laravel::Result<Shell> {
     }
 
     Ok(shell)
-}
-
-/// The app's MCP server as Claude reads it from `--mcp-config`, so a claude the app starts has the
-/// tools without Agent Registration. Claude fills in the Terminal's own address and token. Without the
-/// timeout (ms) it gives up on a call after a minute; `wait_for` takes up to five.
-pub fn claude_mcp_config() -> String {
-    serde_json::json!({
-        "mcpServers": { agent_registration::NAME: {
-            "type": "http",
-            "url": format!("${{TRICODE_URL}}{MCP_PATH}"),
-            "headers": { "Authorization": "Bearer ${TRICODE_TOKEN}" },
-            "timeout": 400_000,
-        } }
-    })
-    .to_string()
 }
 
 /// Behind a proxy, claude is told to reach this machine without it, or the Terminal's token would go
@@ -294,7 +276,7 @@ fn then_login_shell(name: &str, line: &str, shell: &str) -> String {
 
 /// ssh hands the remote command to the remote user's shell as one string, so each argument is
 /// quoted for it; a plain argument is left bare so the command line stays readable.
-fn quote(argument: &str) -> String {
+pub fn quote(argument: &str) -> String {
     let is_plain = !argument.is_empty()
         && argument
             .chars()

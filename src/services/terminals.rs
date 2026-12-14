@@ -223,8 +223,10 @@ impl Terminals {
     async fn connect(&self) -> io::Result<(TcpStream, Info)> {
         // One launch at a time: two terminals opening together must not start two hosts.
         let _launching = self.launching.lock().await;
-        if let Ok(connected) = self.try_connect().await {
-            return Ok(connected);
+        match self.try_connect().await {
+            Ok((stream, info)) if info.protocol == terminal_host::PROTOCOL => return Ok((stream, info)),
+            Ok((stream, info)) => stop_other_version(stream, &info).await,
+            Err(_) => {}
         }
 
         let _ = tokio::fs::remove_file(&self.info_file).await;
@@ -248,6 +250,31 @@ impl Terminals {
         stream.set_nodelay(true)?;
 
         Ok((stream, info))
+    }
+}
+
+/// Stops a host from another version, which this app can't speak to, so a new one takes its place
+/// (ADR 0005): its terminals end, and their agents resume in the new host. One from before `Shutdown`
+/// is ended by its process id when its info file has one.
+async fn stop_other_version(mut stream: TcpStream, info: &Info) {
+    let shutdown = ToHost::Shutdown {
+        token: info.token.clone(),
+    };
+    let _ = stream.write_all(&terminal_host::json_frame(&shutdown)).await;
+    drop(stream);
+
+    for _ in 0..20 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        if TcpStream::connect(("127.0.0.1", info.port)).await.is_err() {
+            return;
+        }
+    }
+    #[cfg(unix)]
+    if info.pid > 0 {
+        let _ = tokio::process::Command::new("kill")
+            .arg(info.pid.to_string())
+            .status()
+            .await;
     }
 }
 

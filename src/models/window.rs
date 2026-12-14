@@ -41,6 +41,9 @@ pub struct Window {
     #[default]
     pub opened_by: WindowOpener,
     pub label: Option<String>,
+    /// The conversation of the agent its Terminal runs: claude's, as its hook reports it, or the id pi
+    /// was started with. Read it through `resumable_session()`, never straight into a command line.
+    pub agent_session: Option<String>,
     /// A workspace's focused Window is the one on it focused last.
     pub focused_at: Option<Timestamp>,
     pub created_at: Timestamp,
@@ -49,7 +52,34 @@ pub struct Window {
     pub project: BelongsTo<Project>,
 }
 
+/// An agent's session id, safe on a command line: what claude and pi use (letters, digits, `-` and
+/// `_`), and nothing a shell reads. The database is a file anyone with the account can edit, so an id
+/// is checked on the way out as well as on the way in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentSession(String);
+
+impl AgentSession {
+    pub fn parse(id: &str) -> Option<Self> {
+        let is_safe = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_';
+        (!id.is_empty() && id.len() <= 128 && id.bytes().all(is_safe)).then(|| Self(id.to_owned()))
+    }
+
+    /// A new id, for an agent that takes one up front (pi).
+    pub fn generate() -> Self {
+        Self(laravel::str::uuid().to_string())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 impl Window {
+    /// The agent session it keeps, if it is still a safe one.
+    pub fn resumable_session(&self) -> Option<AgentSession> {
+        self.agent_session.as_deref().and_then(AgentSession::parse)
+    }
+
     /// The Terminal Key of the Window's Terminal: the same Window always reaches the same shell.
     /// A Window that shows something else has no Terminal, so nothing can attach to or end one.
     pub fn terminal_key(&self) -> Option<String> {

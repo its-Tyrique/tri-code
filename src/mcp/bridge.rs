@@ -13,9 +13,11 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::task::JoinSet;
 
 use crate::mcp::servers::agents::{self, NAME};
-use crate::services::agent_listener::MCP_PATH;
+use crate::services::agent_listener::{MCP_PATH, SESSIONS_PATH};
 
 pub const FLAG: &str = "--mcp";
+/// claude's `SessionStart` hook: reports the session id to the app (`run_session_hook`).
+pub const SESSION_HOOK_FLAG: &str = "--session-hook";
 
 const OUTSIDE: &str = "Not in a tri-code terminal, so there are no tools here.";
 
@@ -25,6 +27,53 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(330);
 /// Whether this process was started as the bridge.
 pub fn requested() -> bool {
     std::env::args_os().nth(1).is_some_and(|arg| arg == FLAG)
+}
+
+/// Whether this process was started as claude's session hook.
+pub fn hook_requested() -> bool {
+    std::env::args_os().nth(1).is_some_and(|arg| arg == SESSION_HOOK_FLAG)
+}
+
+/// `--session-hook`: reads the `SessionStart` event claude gives on stdin and reports its session id
+/// to the app as this Terminal's Window. A failure must never get in claude's way, so it is quiet.
+pub fn run_session_hook() {
+    let mut event = String::new();
+    let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut event);
+    let (Some(terminal), Some(id)) = (Terminal::from_env(), session_id_in(&event)) else {
+        return;
+    };
+
+    let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
+        return;
+    };
+    runtime.block_on(async {
+        let Some(http) = client(Duration::from_secs(3)) else {
+            return;
+        };
+        let body = json!({ "id": id }).to_string();
+        let _ = terminal.send(&http, SESSIONS_PATH, body).await;
+    });
+}
+
+fn session_id_in(event: &str) -> Option<String> {
+    let event = serde_json::from_str::<Value>(event).ok()?;
+    event.get("session_id")?.as_str().map(str::to_owned)
+}
+
+/// The client both run on: never through a proxy, since the address is this machine's and the token
+/// is no one else's.
+fn client(timeout: Duration) -> Option<Client> {
+    // reqwest is built without a crypto provider, and won't build a client, even for plain HTTP,
+    // until one is installed: the booted app installs this one...
+    // ...deprecated only for lacking post-quantum key exchange, which plain HTTP on loopback never uses.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    Client::builder()
+        .timeout(timeout)
+        .connect_timeout(Duration::from_secs(2).min(timeout))
+        .no_proxy()
+        .build()
+        .ok()
 }
 
 /// Runs the bridge until the agent closes stdin. Each message gets a task, so a long `wait_for`
@@ -42,18 +91,7 @@ async fn relay() {
     if terminal.is_none() {
         eprintln!("tri-code: {OUTSIDE} TRICODE_URL and TRICODE_TOKEN are only set in a tri-code terminal.");
     }
-    // reqwest is built without a crypto provider, and won't build a client, even for plain HTTP,
-    // until one is installed: the booted app installs this one...
-    // ...deprecated only for lacking post-quantum key exchange, which plain HTTP on loopback never uses.
-    #[allow(deprecated)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    // Never through a proxy: the address is this machine's, and the token is no one else's.
-    let http = Client::builder()
-        .timeout(CALL_TIMEOUT)
-        .connect_timeout(Duration::from_secs(5))
-        .no_proxy()
-        .build()
-        .expect("the bridge needs an HTTP client");
+    let http = client(CALL_TIMEOUT).expect("the bridge needs an HTTP client");
 
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     let mut calls = JoinSet::new();
@@ -95,8 +133,12 @@ impl Terminal {
     }
 
     async fn post(&self, http: &Client, body: String) -> Result<String, String> {
+        self.send(http, MCP_PATH, body).await
+    }
+
+    async fn send(&self, http: &Client, path: &str, body: String) -> Result<String, String> {
         let response = http
-            .post(format!("{}{MCP_PATH}", self.url))
+            .post(format!("{}{path}", self.url))
             .bearer_auth(&self.token)
             .header("content-type", "application/json")
             .body(body)

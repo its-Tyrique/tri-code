@@ -100,6 +100,10 @@ _Avoid_: MCP command, capability, permission.
 The loopback port agents reach the app on (`POST /mcp` at 7531, or the next free one up to 7539; the old app keeps 7521). It answers nothing but `/mcp`, and only for a Window Token. Every Terminal is told its address as `TRICODE_URL`.
 _Avoid_: Agent endpoint, MCP port, agent server.
 
+**Agent Session**:
+The conversation of the agent a Window runs, kept on the Window so a new process carries it on when the Terminal Host lost the old one (a reboot, or a host of another version, ADR 0005). claude reports its id through a `SessionStart` hook and is started with `--resume`; pi is given an id up front with `--session-id`.
+_Avoid_: resume id, conversation id
+
 **Agent Registration**:
 The app's MCP server written into Claude Code's and pi's own configs as `tri-code-next` (the app's executable run with `--mcp`), from Settings' Agents page, so pi and a claude typed into a shell have the tools. The old app's `tri-code` entry is left as it is. A claude the app starts as a Window's Command doesn't need it: on Local it is given the server with `--mcp-config`.
 _Avoid_: install, setup
