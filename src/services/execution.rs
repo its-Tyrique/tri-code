@@ -14,7 +14,8 @@ use laravel::time::ExactDuration;
 use crate::config::commands::{self, Command};
 use crate::config::ssh::Ssh;
 use crate::models::{Environment, Project, Window, WindowToken};
-use crate::services::agent_listener::AgentListener;
+use crate::services::agent_listener::{AgentListener, MCP_PATH};
+use crate::services::agent_registration;
 use crate::services::terminal_host::Shell;
 
 /// The program didn't run to an end: ssh couldn't reach the Environment, the run outlasted its
@@ -71,17 +72,73 @@ pub async fn window_shell(window: &Window) -> laravel::Result<Shell> {
         .and_then(commands::find)
         .unwrap_or(commands::SHELL);
 
-    let mut shell = shell(&environment, &project.path, command);
+    // Never a port the app failed to get: whatever has it would be sent the token...
+    let listener = laravel::resolve::<AgentListener>().await?;
+    let connects = environment.destination.is_none() && command.id == "claude" && listener.url.is_some();
+    let line = match connects {
+        true => format!("{} --mcp-config {}", command.command, quote(&claude_mcp_config())),
+        false => command.command.to_owned(),
+    };
+
+    let mut shell = shell_running(&environment, &project.path, command.name, &line);
     shell
         .env
         .push(("TRICODE_TOKEN".into(), WindowToken::for_window(window).await?));
-    // Never a port the app failed to get: whatever has it would be sent the token...
-    let listener = laravel::resolve::<AgentListener>().await?;
     shell
         .env
         .push(("TRICODE_URL".into(), listener.url.clone().unwrap_or_default()));
+    if connects {
+        shell.env.extend(no_proxy(|key| std::env::var(key).ok()));
+    }
 
     Ok(shell)
+}
+
+/// The app's MCP server as Claude reads it from `--mcp-config`, so a claude the app starts has the
+/// tools without Agent Registration. Claude fills in the Terminal's own address and token. Without the
+/// timeout (ms) it gives up on a call after a minute; `wait_for` takes up to five.
+pub fn claude_mcp_config() -> String {
+    serde_json::json!({
+        "mcpServers": { agent_registration::NAME: {
+            "type": "http",
+            "url": format!("${{TRICODE_URL}}{MCP_PATH}"),
+            "headers": { "Authorization": "Bearer ${TRICODE_TOKEN}" },
+            "timeout": 400_000,
+        } }
+    })
+    .to_string()
+}
+
+/// Behind a proxy, claude is told to reach this machine without it, or the Terminal's token would go
+/// to the proxy. What `NO_PROXY` already says is kept.
+pub fn no_proxy(get: impl Fn(&str) -> Option<String>) -> Vec<(String, String)> {
+    let proxies = [
+        "HTTP_PROXY",
+        "http_proxy",
+        "HTTPS_PROXY",
+        "https_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    ];
+    if !proxies
+        .iter()
+        .any(|key| get(key).is_some_and(|value| !value.is_empty()))
+    {
+        return Vec::new();
+    }
+    let had = get("no_proxy").or_else(|| get("NO_PROXY")).unwrap_or_default();
+    if had.split(',').any(|host| matches!(host.trim(), "127.0.0.1" | "*")) {
+        return Vec::new();
+    }
+    let now = match had.trim() {
+        "" => "127.0.0.1".to_owned(),
+        _ => format!("{had},127.0.0.1"),
+    };
+
+    ["NO_PROXY", "no_proxy"]
+        .iter()
+        .map(|key| (key.to_string(), now.clone()))
+        .collect()
 }
 
 /// What a Window runs: `command` in the user's login shell, in `folder` on `environment`.
@@ -91,20 +148,25 @@ pub async fn window_shell(window: &Window) -> laravel::Result<Shell> {
 /// Command runs as `$SHELL -l -c <script>` (on the host, after the same `cd`), where the script runs
 /// the command line and then becomes a login shell, so the Window is still a shell when the agent quits.
 pub fn shell(environment: &Environment, folder: &str, command: &Command) -> Shell {
+    shell_running(environment, folder, command.name, command.command)
+}
+
+/// `shell`, running the command line `line` of the Command named `name`.
+fn shell_running(environment: &Environment, folder: &str, name: &str, line: &str) -> Shell {
     let Some(destination) = &environment.destination else {
         let mut shell = login_shell(Some(folder));
-        if !command.command.is_empty() {
-            let script = then_login_shell(command, &quote(&shell.program));
+        if !line.is_empty() {
+            let script = then_login_shell(name, line, &quote(&shell.program));
             shell.args = vec!["-l".into(), "-c".into(), script];
         }
         return shell;
     };
 
     let ssh = ssh();
-    let remote_shell = if command.command.is_empty() {
+    let remote_shell = if line.is_empty() {
         r#"exec "$SHELL" -l"#.to_owned()
     } else {
-        let script = then_login_shell(command, r#""$SHELL""#);
+        let script = then_login_shell(name, line, r#""$SHELL""#);
         format!(r#"exec "$SHELL" -l -c {}"#, quote(&script))
     };
     // Not BatchMode, unlike `run`: this is a real terminal, so ssh may ask for a password or a host key there.
@@ -223,11 +285,10 @@ fn ssh_command(ssh: &Ssh, destination: &str, command: &[&str]) -> Vec<String> {
 
 /// The command line, a note that it ended, then `shell` as a login shell in its place. The note
 /// leaves out the exit code: `$?` is a parse error in fish, which would stop the command running at all.
-fn then_login_shell(command: &Command, shell: &str) -> String {
+fn then_login_shell(name: &str, line: &str, shell: &str) -> String {
     format!(
-        r"{}; printf '\r\n\033[90m[%s exited, starting a shell]\033[0m\r\n' {}; exec {shell} -l",
-        command.command,
-        quote(command.name),
+        r"{line}; printf '\r\n\033[90m[%s exited, starting a shell]\033[0m\r\n' {}; exec {shell} -l",
+        quote(name),
     )
 }
 
