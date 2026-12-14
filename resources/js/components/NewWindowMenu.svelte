@@ -74,7 +74,7 @@
 
 <svelte:window onpointerdown={onWindowPointerdown} onblur={() => (isOpen = false)} />
 
-<div class="relative ml-auto shrink-0" bind:this={container}>
+<div class="relative shrink-0" bind:this={container}>
     <button
         type="button"
         class="grid size-5.5 place-items-center rounded text-muted-foreground transition-colors duration-100 hover:bg-accent hover:text-foreground"
