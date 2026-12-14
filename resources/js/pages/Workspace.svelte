@@ -19,7 +19,16 @@
     import { setSidebarCollapsed } from '@/lib/settings';
     import { applyInterfaceFont, applyTheme } from '@/lib/theme';
     import { surfaceStyle } from '@/lib/transparency';
-    import { closeWindow, focusWindow, goToWorkspace, openWindow, sendWindow } from '@/lib/windows';
+    import { minimizedLast } from '@/lib/canvasWindows';
+    import {
+        closeWindow,
+        focusWindow,
+        goToWorkspace,
+        maximizeWindow,
+        minimizeWindow,
+        openWindow,
+        sendWindow,
+    } from '@/lib/windows';
     import { lookOf } from '@/lib/worktrees';
     import { router } from '@inertiajs/svelte';
     import type { Command, Environment, Project, Settings, Window } from '@/types/workspace';
@@ -66,6 +75,7 @@
     let worktreeRepo = $state<Project | null>(null);
     let isSettingsOpen = $state(false);
     let canvas: ReturnType<typeof Canvas> | undefined = $state();
+    let focused = $derived(windows.find((window) => window.id === focusedWindowId));
 
     const focusKeys: [KeyAction, Direction][] = [
         ['focusLeft', 'left'],
@@ -157,6 +167,13 @@
             openWindow(openProject.id);
         } else if (isOnCanvas && focusedWindowId !== null && matchesShortcut(event, shortcutFor('closeWindow'))) {
             closeWindow(focusedWindowId);
+        } else if (isOnCanvas && focusedWindowId !== null && matchesShortcut(event, shortcutFor('minimizeWindow'))) {
+            minimizeWindow(focusedWindowId);
+        } else if (isOnCanvas && focused && matchesShortcut(event, shortcutFor('maximizeWindow'))) {
+            maximizeWindow(focused.id, !focused.isMaximized);
+        } else if (isOnCanvas && matchesShortcut(event, shortcutFor('restoreWindow'))) {
+            const last = minimizedLast(windows);
+            if (last) focusWindow(last.id);
         } else if (isOnCanvas && canvas && focusKey) {
             const windowId = canvas.neighbourOf(focusKey[1]);
             if (windowId !== null) focusWindow(windowId);

@@ -46,6 +46,10 @@ interface WindowBase {
     position: number;
     label: string | null;
     focusedAt: string | null;
+    /** Minimised: off the Canvas since then. */
+    minimizedAt: string | null;
+    /** Fills the Canvas while it is the focused Window. */
+    isMaximized: boolean;
 }
 
 /** A Window with its own Terminal, running a Command; `shell` is the login shell. */

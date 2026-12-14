@@ -48,6 +48,11 @@ pub struct Window {
     pub agent_fork: Option<String>,
     /// A workspace's focused Window is the one on it focused last.
     pub focused_at: Option<Timestamp>,
+    /// Minimised: off the Canvas since then, keeping its place in tiling order.
+    pub minimized_at: Option<Timestamp>,
+    /// Maximised: fills the Canvas while it is its workspace's focused Window.
+    #[default]
+    pub is_maximized: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     #[belongs_to]
@@ -117,13 +122,34 @@ impl Window {
             .await
     }
 
-    /// The focused Window among `windows`: the one focused last, else the first.
+    /// The focused Window among `windows`: the one on the Canvas focused last, else the first on it.
+    /// A Minimised Window is never focused.
     pub fn focused(windows: &[Window]) -> Option<&Window> {
-        windows
-            .iter()
+        let shown = || windows.iter().filter(|window| window.minimized_at.is_none());
+        shown()
             .filter(|window| window.focused_at.is_some())
             .max_by_key(|window| (window.focused_at, window.id))
-            .or_else(|| windows.first())
+            .or_else(|| shown().next())
+    }
+
+    /// Focuses the Window, bringing it back when it was Minimised. Another Window on its workspace
+    /// stops being Maximised, so the one focused is the one shown.
+    pub async fn focus(&mut self) -> laravel::Result<()> {
+        update!(self {
+            focused_at: laravel::now(),
+            minimized_at: None
+        })
+        .await?;
+        Window::query()
+            .filter(
+                Window::project_id.eq(self.project_id)
+                    & Window::workspace.eq(self.workspace)
+                    & Window::id.ne(self.id)
+                    & Window::is_maximized.eq(true),
+            )
+            .update_values(laravel::db::values! { is_maximized: false })
+            .await?;
+        Ok(())
     }
 
     /// Hands on focus once a Window has left its workspace, closed or sent elsewhere. `windows` are
@@ -131,6 +157,10 @@ impl Window {
     /// to the nearest Window before it, else the first.
     pub async fn refocus_after_leaving(windows: &[Window], leaving_id: u64) -> laravel::Result<()> {
         let was_focused = Window::focused(windows).is_some_and(|focused| focused.id == leaving_id);
+        let windows: Vec<&Window> = windows
+            .iter()
+            .filter(|window| window.minimized_at.is_none() || window.id == leaving_id)
+            .collect();
         let index = windows.iter().position(|window| window.id == leaving_id);
         let (true, Some(index)) = (was_focused, index) else {
             return Ok(());
@@ -141,7 +171,7 @@ impl Window {
         } else {
             windows.get(1)
         };
-        if let Some(mut fallback) = fallback.cloned() {
+        if let Some(mut fallback) = fallback.map(|window| (*window).clone()) {
             update!(fallback {
                 focused_at: laravel::now()
             })

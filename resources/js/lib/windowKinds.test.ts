@@ -7,7 +7,16 @@ const commands: Command[] = [
     { id: 'claude', name: 'Claude', icon: 'Asterisk' },
 ];
 
-const base = { id: 1, projectId: 1, workspace: 0, position: 0, label: null, focusedAt: null };
+const base = {
+    id: 1,
+    projectId: 1,
+    workspace: 0,
+    position: 0,
+    label: null,
+    focusedAt: null,
+    minimizedAt: null,
+    isMaximized: false,
+};
 
 describe('windowTitle', () => {
     test('a terminal Window takes its Command’s name and icon', () => {

@@ -651,3 +651,82 @@ async fn a_window_cannot_be_sent_past_the_last_workspace(app: Application) -> la
     assert_eq!(Window::find_or_fail(window.id).await?.workspace, 0);
     Ok(())
 }
+
+async fn patch(app: &Application, window: &Window, body: serde_json::Value) {
+    app.patch(format!("/windows/{}", window.id))
+        .from("/")
+        .json(body)
+        .await
+        .assert_redirect_back_without_errors();
+}
+
+#[laravel::test]
+async fn minimising_the_focused_window_hands_focus_on_and_focusing_it_brings_it_back(
+    app: Application,
+) -> laravel::Result<()> {
+    let project = project("tri-code").await?;
+    let first = open_window(&app, &project).await;
+    let second = open_window(&app, &project).await;
+
+    patch(&app, &second, json!({ "minimized": true })).await;
+
+    let minimised = Window::find(second.id).await?.unwrap();
+    assert!(minimised.minimized_at.is_some());
+    app.get("/")
+        .await
+        .assert_inertia()
+        .has_count("windows", 2)
+        .equals("focusedWindowId", first.id);
+
+    focus(&app, &second).await;
+
+    assert!(Window::find(second.id).await?.unwrap().minimized_at.is_none());
+    app.get("/").await.assert_inertia().equals("focusedWindowId", second.id);
+    Ok(())
+}
+
+#[laravel::test]
+async fn with_every_window_minimised_none_is_focused(app: Application) -> laravel::Result<()> {
+    let project = project("tri-code").await?;
+    let only = open_window(&app, &project).await;
+
+    patch(&app, &only, json!({ "minimized": true })).await;
+
+    app.get("/")
+        .await
+        .assert_inertia()
+        .equals("focusedWindowId", serde_json::Value::Null);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_maximised_window_stops_being_one_when_another_is_focused_or_opened(app: Application) -> laravel::Result<()> {
+    let project = project("tri-code").await?;
+    let first = open_window(&app, &project).await;
+    let second = open_window(&app, &project).await;
+
+    patch(&app, &first, json!({ "maximized": true })).await;
+
+    assert!(Window::find(first.id).await?.unwrap().is_maximized);
+    app.get("/").await.assert_inertia().equals("focusedWindowId", first.id);
+
+    focus(&app, &second).await;
+    assert!(!Window::find(first.id).await?.unwrap().is_maximized);
+
+    patch(&app, &second, json!({ "maximized": true })).await;
+    open_window(&app, &project).await;
+    assert!(!Window::find(second.id).await?.unwrap().is_maximized);
+    Ok(())
+}
+
+#[laravel::test]
+async fn maximising_again_with_false_tiles_the_window_again(app: Application) -> laravel::Result<()> {
+    let project = project("tri-code").await?;
+    let window = open_window(&app, &project).await;
+
+    patch(&app, &window, json!({ "maximized": true })).await;
+    patch(&app, &window, json!({ "maximized": false })).await;
+
+    assert!(!Window::find(window.id).await?.unwrap().is_maximized);
+    Ok(())
+}

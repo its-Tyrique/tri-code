@@ -28,6 +28,16 @@ export function openGitWindow(projectId: number) {
     router.post(`/projects/${projectId}/windows`, { kind: 'git' }, visit);
 }
 
+/** Takes the Window off the Canvas; focusing it brings it back. */
+export function minimizeWindow(windowId: number) {
+    router.patch(`/windows/${windowId}`, { minimized: true }, visit);
+}
+
+/** Maximises the Window, or tiles it again. */
+export function maximizeWindow(windowId: number, isMaximized: boolean) {
+    router.patch(`/windows/${windowId}`, { maximized: isMaximized }, visit);
+}
+
 /** Closes the Window, ending its Terminal. Its Terminal then says nothing: the Window is simply gone. */
 export function closeWindow(windowId: number) {
     markClosing(windowId);
