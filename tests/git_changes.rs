@@ -305,3 +305,133 @@ async fn a_binary_file_says_so(app: Application) -> laravel::Result<()> {
         .assert_json_count_at("hunks", 0);
     Ok(())
 }
+
+/// Discards `path` in the Window and gives back what Undo needs.
+async fn discard(app: &Application, window: &Window, path: &str) -> serde_json::Value {
+    let response = app
+        .post(format!("/windows/{}/git/discards", window.id))
+        .json(json!({ "path": path }))
+        .await;
+    response.assert_ok();
+    response.json()["saved"].clone()
+}
+
+#[laravel::test]
+async fn a_discarded_edit_comes_back_with_undo(app: Application) -> laravel::Result<()> {
+    let folder = repository("discard-edit");
+    std::fs::write(folder.join("readme.md"), "my work").unwrap();
+    let window = git_window(&app, &folder).await?;
+
+    let saved = discard(&app, &window, "readme.md").await;
+    assert_eq!(std::fs::read_to_string(folder.join("readme.md")).unwrap(), "hello");
+
+    app.delete(format!("/windows/{}/git/discards", window.id))
+        .json(saved)
+        .await
+        .assert_ok()
+        .assert_json_path("changes.0.path", "readme.md");
+    assert_eq!(std::fs::read_to_string(folder.join("readme.md")).unwrap(), "my work");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_staged_file_is_discarded_back_to_head(app: Application) -> laravel::Result<()> {
+    let folder = repository("discard-staged");
+    std::fs::write(folder.join("readme.md"), "staged").unwrap();
+    git(&folder, &["add", "readme.md"]);
+    std::fs::write(folder.join("readme.md"), "staged and more").unwrap();
+    let window = git_window(&app, &folder).await?;
+
+    discard(&app, &window, "readme.md").await;
+
+    assert_eq!(std::fs::read_to_string(folder.join("readme.md")).unwrap(), "hello");
+    assert_eq!(git(&folder, &["status", "--porcelain"]), "");
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_untracked_file_is_deleted_and_undo_brings_it_back(app: Application) -> laravel::Result<()> {
+    let folder = repository("discard-untracked");
+    std::fs::create_dir_all(folder.join("notes")).unwrap();
+    std::fs::write(folder.join("notes/idea.md"), "keep me").unwrap();
+    let window = git_window(&app, &folder).await?;
+
+    // git lists the untracked folder, not the file in it.
+    let saved = discard(&app, &window, "notes/").await;
+    assert!(!folder.join("notes").exists());
+    assert_eq!(saved["blob"], serde_json::Value::Null);
+
+    std::fs::create_dir_all(folder.join("notes")).unwrap();
+    std::fs::write(folder.join("notes/idea.md"), "keep me").unwrap();
+    std::fs::write(folder.join("new.md"), "new").unwrap();
+    let saved = discard(&app, &window, "new.md").await;
+    assert!(!folder.join("new.md").exists());
+
+    app.delete(format!("/windows/{}/git/discards", window.id))
+        .json(saved)
+        .await
+        .assert_ok();
+    assert_eq!(std::fs::read_to_string(folder.join("new.md")).unwrap(), "new");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_file_new_in_the_index_is_removed(app: Application) -> laravel::Result<()> {
+    let folder = repository("discard-added");
+    std::fs::write(folder.join("added.md"), "added").unwrap();
+    git(&folder, &["add", "added.md"]);
+    let window = git_window(&app, &folder).await?;
+
+    discard(&app, &window, "added.md").await;
+
+    assert!(!folder.join("added.md").exists());
+    assert_eq!(git(&folder, &["status", "--porcelain"]), "");
+    Ok(())
+}
+
+#[laravel::test]
+async fn undoing_a_deletion_deletes_the_restored_file(app: Application) -> laravel::Result<()> {
+    let folder = repository("discard-deleted");
+    std::fs::remove_file(folder.join("readme.md")).unwrap();
+    let window = git_window(&app, &folder).await?;
+
+    let saved = discard(&app, &window, "readme.md").await;
+    assert!(folder.join("readme.md").exists());
+
+    app.delete(format!("/windows/{}/git/discards", window.id))
+        .json(saved)
+        .await
+        .assert_ok();
+    assert!(!folder.join("readme.md").exists());
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_file_with_no_changes_is_not_discarded(app: Application) -> laravel::Result<()> {
+    let folder = repository("discard-clean");
+    let window = git_window(&app, &folder).await?;
+
+    app.post(format!("/windows/{}/git/discards", window.id))
+        .json(json!({ "path": "readme.md" }))
+        .await
+        .assert_invalid(&["path"]);
+    Ok(())
+}
+
+#[laravel::test]
+async fn undo_never_writes_outside_the_folder(app: Application) -> laravel::Result<()> {
+    let folder = repository("discard-escape");
+    let window = git_window(&app, &folder).await?;
+
+    for path in ["../outside.md", "/tmp/outside.md"] {
+        app.delete(format!("/windows/{}/git/discards", window.id))
+            .json(json!({ "path": path, "blob": null }))
+            .await
+            .assert_invalid(&["path"]);
+    }
+    app.delete(format!("/windows/{}/git/discards", window.id))
+        .json(json!({ "path": "readme.md", "blob": "$(touch x)" }))
+        .await
+        .assert_invalid(&["blob"]);
+    Ok(())
+}

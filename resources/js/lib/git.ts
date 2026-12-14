@@ -50,6 +50,22 @@ export function commit(windowId: number, message: string): Promise<GitStatus> {
     return sendJson('POST', `/windows/${windowId}/git/commits`, { message }, 'The commit failed');
 }
 
+/** What Undo sends back to put a discarded file as it was; `blob` is null when there was no file to save. */
+export interface Saved {
+    path: string;
+    blob: string | null;
+}
+
+/** Discards a file's changes; answers with the status after and what Undo needs. */
+export function discard(windowId: number, path: string): Promise<{ status: GitStatus; saved: Saved }> {
+    return sendJson('POST', `/windows/${windowId}/git/discards`, { path }, 'The changes could not be discarded');
+}
+
+/** Puts a discarded file back; answers with the status after. */
+export function undoDiscard(windowId: number, saved: Saved): Promise<GitStatus> {
+    return sendJson('DELETE', `/windows/${windowId}/git/discards`, saved, 'The file could not be put back');
+}
+
 /** Which side of a file a diff shows; an untracked file is all new. */
 export type DiffSide = 'staged' | 'unstaged' | 'untracked';
 
