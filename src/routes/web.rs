@@ -2,9 +2,9 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     agent_registrations, environment_checks, environment_folders, environments, git_commits, git_diffs, git_discards,
-    git_fetches, git_operations, git_pull_request_forms, git_pull_request_openings, git_pull_requests, git_pulls,
-    git_pushes, git_remotes, git_staged_files, git_status, open_project, project_logos, projects, settings, windows,
-    workspace,
+    git_fetches, git_operations, git_pull_request_forms, git_pull_request_merges, git_pull_request_openings,
+    git_pull_requests, git_pulls, git_pushes, git_remotes, git_staged_files, git_status, open_project, project_logos,
+    projects, settings, windows, workspace,
 };
 
 pub fn routes(route: &mut Router) {
@@ -40,6 +40,10 @@ pub fn routes(route: &mut Router) {
     route.post(
         "/windows/{window}/git/pull-request/opening",
         git_pull_request_openings::store,
+    );
+    route.post(
+        "/windows/{window}/git/pull-request/merges",
+        git_pull_request_merges::store,
     );
     route.get("/windows/{window}/git/pull-request/form", git_pull_request_forms::show);
     route.put(

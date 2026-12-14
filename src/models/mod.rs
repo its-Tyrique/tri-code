@@ -8,7 +8,7 @@ mod window_token;
 
 pub use choice::Choice;
 pub use environment::Environment;
-pub use project::Project;
+pub use project::{MergeMethod, Project};
 pub use settings::Settings;
 pub use user::{User, UserFactory};
 pub use window::{AgentSession, Window, WindowKind, WindowOpener};

@@ -20,7 +20,5 @@ pub async fn store(window: Window) -> laravel::Result<Json<Answer>> {
         .run()
         .await
         .map_err(|error| laravel::abort_with(422, format!("The browser didn't open: {error}")))?;
-    Ok(Json(Answer {
-        pull_request: Some(pull_request),
-    }))
+    Answer::of(&window, Some(pull_request)).await
 }

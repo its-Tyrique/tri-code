@@ -1,4 +1,4 @@
-use app::models::{Environment, Project, Window, WindowKind};
+use app::models::{Environment, MergeMethod, Project, Window, WindowKind};
 use laravel::model::create;
 use laravel::process::{self, FakeResult, Invocation, ProcessFake};
 use laravel::testing::prelude::*;
@@ -116,7 +116,8 @@ async fn the_pull_request_shows_with_its_checks(app: Application) -> laravel::Re
         .assert_json_path("pullRequest.number", 52)
         .assert_json_path("pullRequest.state", "open")
         .assert_json_path("pullRequest.base", "laravel-rust")
-        .assert_json_path("pullRequest.checks.0.outcome", "pending");
+        .assert_json_path("pullRequest.checks.0.outcome", "pending")
+        .assert_json_path("mergeMethod", "merge");
     Ok(())
 }
 
@@ -225,5 +226,52 @@ async fn opening_the_pull_request_opens_ghs_address(app: Application) -> laravel
             .last()
             .is_some_and(|url| url == "https://github.com/its-Tyrique/tri-code/pull/52")
     });
+    Ok(())
+}
+
+const MERGED: &str = r#"{"number":52,"title":"Stage","state":"MERGED","url":"https://github.com/its-Tyrique/tri-code/pull/52","isDraft":false,"baseRefName":"laravel-rust","mergeable":"UNKNOWN","statusCheckRollup":[]}"#;
+
+#[laravel::test]
+async fn merging_uses_the_method_picked_and_the_project_remembers_it(app: Application) -> laravel::Result<()> {
+    let processes = fake(vec![
+        gh(VIEW, PULL_REQUEST),
+        gh("pr merge --squash --delete-branch", ""),
+        gh(
+            "pr view 52 --json number,title,state,url,isDraft,baseRefName,mergeable,statusCheckRollup",
+            MERGED,
+        ),
+    ]);
+    let window = git_window(&app).await?;
+
+    app.post(format!("/windows/{}/git/pull-request/merges", window.id))
+        .json(json!({ "method": "squash", "deleteBranch": true }))
+        .await
+        .assert_ok()
+        .assert_json_path("pullRequest.state", "merged")
+        .assert_json_path("mergeMethod", "squash");
+
+    processes.assert_ran_where(|invocation| call(invocation) == (true, "pr merge --squash --delete-branch".into()));
+    let project = Project::find_or_fail(window.project_id).await?;
+    assert_eq!(project.merge_method, MergeMethod::Squash);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_branch_with_no_open_pull_request_merges_nothing(app: Application) -> laravel::Result<()> {
+    let processes = fake(vec![gh(VIEW, MERGED)]);
+    let window = git_window(&app).await?;
+
+    app.post(format!("/windows/{}/git/pull-request/merges", window.id))
+        .json(json!({ "method": "rebase" }))
+        .await
+        .assert_unprocessable();
+    app.post(format!("/windows/{}/git/pull-request/merges", window.id))
+        .json(json!({ "method": "octopus" }))
+        .await
+        .assert_invalid(&["method"]);
+
+    processes.assert_not_ran("*pr merge*");
+    let project = Project::find_or_fail(window.project_id).await?;
+    assert_eq!(project.merge_method, MergeMethod::Merge);
     Ok(())
 }

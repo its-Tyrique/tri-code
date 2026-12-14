@@ -9,6 +9,7 @@ pub mod git_discards;
 pub mod git_fetches;
 pub mod git_operations;
 pub mod git_pull_request_forms;
+pub mod git_pull_request_merges;
 pub mod git_pull_request_openings;
 pub mod git_pull_requests;
 pub mod git_pulls;

@@ -6,8 +6,11 @@
         createPullRequest,
         fetchPullRequestForm,
         isChecking,
+        type MergeMethod,
+        mergePullRequest,
         openPullRequest,
         type PullRequest,
+        type PullRequestAnswer,
         type PullRequestForm,
     } from '@/lib/git';
     import { X } from '@lucide/svelte';
@@ -17,11 +20,14 @@
         branch: string;
         /** The branch's pull request; an open one is shown, otherwise the drawer opens a new one. */
         pullRequest: PullRequest | null;
-        onCreated: (pullRequest: PullRequest | null) => void;
+        /** How the Project merged its last pull request. */
+        mergeMethod: MergeMethod;
+        /** gh answered with the pull request after creating or merging it. */
+        onAnswer: (answer: PullRequestAnswer) => void;
         onClose: () => void;
     }
 
-    let { windowId, branch, pullRequest, onCreated, onClose }: Props = $props();
+    let { windowId, branch, pullRequest, mergeMethod, onAnswer, onClose }: Props = $props();
 
     const isOpen = $derived(pullRequest?.state === 'open');
 
@@ -33,6 +39,22 @@
     let draft = $state(false);
     let isBusy = $state(false);
     let error = $state<string | null>(null);
+    // The way the merge goes: the Project's last, until another is picked here...
+    let pickedMethod = $state<MergeMethod | null>(null);
+    const method = $derived(pickedMethod ?? mergeMethod);
+    let deleteBranch = $state(true);
+    const methods: [MergeMethod, string][] = [
+        ['merge', 'Merge commit'],
+        ['squash', 'Squash'],
+        ['rebase', 'Rebase'],
+    ];
+    const mergeBlocker = $derived(
+        pullRequest?.isDraft
+            ? 'A draft pull request can’t be merged.'
+            : pullRequest?.mergeable === 'conflicting'
+              ? 'It has conflicts with its base.'
+              : null,
+    );
 
     const canCreate = $derived(form?.repo && title.trim() !== '' && base.trim() !== '' && !isBusy);
 
@@ -71,7 +93,12 @@
 
     function create() {
         if (!canCreate) return;
-        void run(async () => onCreated(await createPullRequest(windowId, { title, body, base, draft })));
+        void run(async () => onAnswer(await createPullRequest(windowId, { title, body, base, draft })));
+    }
+
+    function merge() {
+        if (mergeBlocker) return;
+        void run(async () => onAnswer(await mergePullRequest(windowId, { method, deleteBranch })));
     }
 
     function openInBrowser() {
@@ -145,6 +172,37 @@
             {#if !isChecking(pullRequest) && pullRequest.checks.length > 0}
                 <span class="text-muted-foreground">Every check is done.</span>
             {/if}
+            {@render label('Merge with')}
+            <div class="grid gap-0.5" role="radiogroup" aria-label="Merge with">
+                {#each methods as [value, name] (value)}
+                    <button
+                        type="button"
+                        role="radio"
+                        aria-checked={method === value}
+                        class="flex items-center gap-2 rounded-[5px] px-2 py-1.25 text-left {method === value
+                            ? 'bg-secondary'
+                            : 'hover:bg-accent'}"
+                        onclick={() => (pickedMethod = value)}
+                    >
+                        <span
+                            class="size-2.5 shrink-0 rounded-full border {method === value
+                                ? 'border-[3px] border-primary'
+                                : 'border-muted-foreground'}"
+                        ></span>
+                        {name}
+                        {#if value === mergeMethod}
+                            <span class="ml-auto text-muted-foreground">last used here</span>
+                        {/if}
+                    </button>
+                {/each}
+            </div>
+            <label class="flex items-center gap-2">
+                <input type="checkbox" class="accent-primary" bind:checked={deleteBranch} />
+                Delete the branch
+            </label>
+            {#if mergeBlocker}
+                <span class="text-muted-foreground">{mergeBlocker}</span>
+            {/if}
         {:else if !form && !error}
             <span class="text-muted-foreground">Asking gh…</span>
         {:else if form && !form.repo}
@@ -213,8 +271,10 @@
 
     <div class="mt-auto flex justify-end gap-2 border-t border-border px-3 py-2.5">
         {#if isOpen}
-            <Button variant="ghost" onclick={onClose}>Close</Button>
-            <Button variant="primary" disabled={isBusy} onclick={openInBrowser}>Open on GitHub</Button>
+            <Button variant="ghost" disabled={isBusy} onclick={openInBrowser}>Open on GitHub</Button>
+            <Button variant="primary" disabled={isBusy || mergeBlocker !== null} onclick={merge}>
+                {isBusy ? 'Merging…' : 'Merge'}
+            </Button>
         {:else if form && !form.repo}
             <Button variant="ghost" onclick={onClose}>Cancel</Button>
             <Button variant="primary" disabled={!picked || isBusy} onclick={saveRepo}>Use this repo</Button>
