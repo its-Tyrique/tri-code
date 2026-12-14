@@ -121,7 +121,7 @@
     function onWindowKeydown(event: KeyboardEvent) {
         // ...but not from a dialog, where the Canvas's Windows are out of reach.
         const isOnCanvas = !(event.target instanceof Element && event.target.closest('dialog'));
-        // In a text field ⌘ arrows move the caret; a Terminal's own textarea is not one.
+        // In a text field ⌘ arrows move the caret and ⌘↵ is the field's own; a Terminal's textarea is not one.
         const isTyping =
             event.target instanceof HTMLInputElement ||
             (event.target instanceof HTMLTextAreaElement &&
@@ -142,7 +142,8 @@
         } else if (
             isOnCanvas &&
             openProject &&
-            (matchesShortcut(event, shortcutFor('newWindow')) || matchesShortcut(event, shortcutFor('newShell')))
+            (matchesShortcut(event, shortcutFor('newWindow')) ||
+                (!isTyping && matchesShortcut(event, shortcutFor('newShell'))))
         ) {
             openWindow(openProject.id);
         } else if (isOnCanvas && focusedWindowId !== null && matchesShortcut(event, shortcutFor('closeWindow'))) {

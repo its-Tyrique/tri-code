@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { branchSummary, changeLabel } from './git';
+import { branchSummary, type Change, changeLabel, sideLetter, splitPath } from './git';
+
+function change(code: string, path = 'a.rs'): Change {
+    return { code, path, staged: code[0] !== ' ' && code[0] !== '?', unstaged: code[1] !== ' ' };
+}
 
 describe('changeLabel', () => {
     test('an untracked file is untracked', () => {
@@ -29,15 +33,37 @@ describe('branchSummary', () => {
     test('changed files read as a count, in warning', () => {
         const summary = branchSummary({
             branch: 'main',
-            changes: [
-                { code: ' M', path: 'a.rs' },
-                { code: '??', path: 'b' },
-            ],
+            changes: [change(' M'), change('??', 'b')],
         });
         expect(summary).toEqual({ branch: 'main', detail: '2 changed', tone: 'warn' });
     });
 
     test('a detached HEAD is bad, whatever changed', () => {
         expect(branchSummary({ branch: 'HEAD (detached)', changes: [] }).tone).toBe('bad');
+    });
+});
+
+describe('sideLetter', () => {
+    test('each list shows its own side of the change', () => {
+        expect(sideLetter(change('MD'), 'staged')).toEqual({ letter: 'M', tone: 'text-warning' });
+        expect(sideLetter(change('MD'), 'unstaged')).toEqual({ letter: 'D', tone: 'text-destructive' });
+    });
+
+    test('an untracked file reads U, as a new one', () => {
+        expect(sideLetter(change('??'), 'unstaged')).toEqual({ letter: 'U', tone: 'text-success' });
+    });
+
+    test('a rename is violet', () => {
+        expect(sideLetter(change('R '), 'staged').tone).toBe('text-violet');
+    });
+});
+
+describe('splitPath', () => {
+    test('the folder keeps its slash, so the two read back as the path', () => {
+        expect(splitPath('src/services/git.rs')).toEqual({ folder: 'src/services/', name: 'git.rs' });
+    });
+
+    test('a file at the top has no folder', () => {
+        expect(splitPath('readme.md')).toEqual({ folder: '', name: 'readme.md' });
     });
 });

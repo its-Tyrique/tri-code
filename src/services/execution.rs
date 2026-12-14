@@ -41,6 +41,16 @@ pub async fn run(
     command: &[&str],
     work: impl Into<ExactDuration>,
 ) -> Result<ProcessResult, Unreachable> {
+    run_with_input(environment, command, None, work).await
+}
+
+/// `run`, writing `input` to the program's stdin: over ssh it goes through ssh to the remote program.
+pub async fn run_with_input(
+    environment: &Environment,
+    command: &[&str],
+    input: Option<&str>,
+    work: impl Into<ExactDuration>,
+) -> Result<ProcessResult, Unreachable> {
     let work = Duration::from(work.into());
     let (process, timeout) = match &environment.destination {
         None => (Process::new(command), work),
@@ -49,6 +59,11 @@ pub async fn run(
             let timeout = Duration::from(ssh.connect_timeout) + work;
             (Process::new(ssh_command(&ssh, destination, command)), timeout)
         }
+    };
+
+    let process = match input {
+        Some(input) => process.input(input.to_owned()),
+        None => process,
     };
 
     match process.timeout(timeout).run().await {

@@ -106,7 +106,13 @@ Above the folders, each `.code-workspace` file in the folder is a row with a `pr
 
 ## The Git Window
 
-A Window whose body is the branch and its changes, not a terminal: a header row (the branch in mono, then the count of changed files, and Refresh at the right), then one row per change, its status word in `muted-foreground` and its path in mono 11px. Empty reads "Nothing has changed."; a failed read shows git's own message in `destructive`. Its title is "Git".
+Chosen from `design/git.html` (main's variant B, redrawn). Its title is "Git".
+
+- **Top bar**, 34px: the branch in mono 11px; `→` and its upstream in a bordered mono chip; `↑n` to push in `muted-foreground` and `↓n` to pull in `warning`, both `tabular-nums`; "n changed"; Refresh at the right.
+- **Left pane**, 200–300px, a line on its right: the commit box over the lists. The box is a 54px textarea (an input, `primary` on focus), then a hint of the commit shortcut in `muted-foreground` and the primary Commit button with the staged count in a pill. Commit stays off until something is staged and the message isn't empty. git's refusal shows under it in `destructive`, in git's own words.
+- **Lists**: Staged, then Changes, each a section label with its count and Unstage all or Stage all at the right. A row is the side's letter (mono 11px bold: M `warning`, A and U `success`, D `destructive`, R `violet`), then the path in mono 11px, its folder in `muted-foreground`; hovering shows its action (− or +) at the right. A file changed on both sides is in both lists. The selected row is `secondary`. Empty reads "Nothing has changed."
+- **Right pane**: the selected file's diff.
+- **Fresh**: git is read on open, when the app comes to the front, after each action, and every 10s while the app is on screen.
 
 ## Settings
 

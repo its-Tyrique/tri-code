@@ -3,6 +3,8 @@ pub mod agent_sessions;
 pub mod environment_checks;
 pub mod environment_folders;
 pub mod environments;
+pub mod git_commits;
+pub mod git_staged_files;
 pub mod git_status;
 pub mod mcp_messages;
 pub mod open_project;
