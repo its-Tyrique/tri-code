@@ -3,6 +3,7 @@ pub mod agent_listener;
 pub mod agent_registration;
 pub mod app_window;
 pub mod execution;
+pub mod folder_copies;
 pub mod folders;
 pub mod git;
 pub mod github;

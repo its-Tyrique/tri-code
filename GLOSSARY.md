@@ -48,6 +48,10 @@ _Avoid_: Source control panel, VCS view.
 A Project that is another checkout of a repo Project, made with `git worktree add` in `<repo>.worktrees/<name>`: listed under its repo in the sidebar, wearing the repo's colour, icon and Backdrop, with Windows and Workspaces of its own. Git decides which exist: a scan adopts the checkouts it finds there and marks a row whose folder is gone *not found*. Labelled by its title (with ◆), else its branch less the repo's **branch prefix**, else its folder. **New worktree** (Alt+Shift+W) makes one: a new branch from HEAD or one the repo has, with ticked ignored files copied in and the repo's **Worktree Setup** script run once in a Window of its own, which closes when the script succeeds. **Finish** (a Worktree's right-click) removes its checkout and its row and Windows, deletes its branch only when merged, and lists the uncommitted changes it would throw away before it does.
 _Avoid_: Clone, branch project, workspace (a Workspace is something else).
 
+**Folder Copy**:
+The Worktree of a folder that isn't a repo (ADR 0003 on main): the folder copied to `<folder>.worktrees/<name>` without what a build or install makes again (node_modules, target, .venv and the like), with each repo nested in it checked out there as a git worktree on the branch. A snapshot of every other file's hash sits beside it (`.<name>.copy.json`). Labelled by its repos' branch, with ≠ when they differ. **Finish** carries back what changed only in the copy, asks which side wins for each file changed in both (nothing is merged), removes the nested worktrees, then deletes the copy.
+_Avoid_: Clone, snapshot (for the copy itself).
+
 **Project Icon**:
 The tile a Project is drawn as in the sidebar: a logo file from its folder, or its first letter. **Auto** is tri-code's pick (the first curated logo the folder has); a logo chosen in Appearance › Icon stays until Auto is chosen again.
 _Avoid_: Avatar, logo (for the tile itself), image.

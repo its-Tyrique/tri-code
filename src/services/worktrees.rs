@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::models::{Environment, Project};
 use crate::services::execution::quote;
-use crate::services::git;
+use crate::services::{folder_copies, git};
 
 /// One entry of `git worktree list`.
 #[derive(Debug, PartialEq, Clone)]
@@ -30,6 +30,8 @@ pub struct WorktreeState {
     pub branch: Option<String>,
     /// Its folder is gone from disk.
     pub missing: bool,
+    /// A Folder Copy whose nested repos are on different branches.
+    pub is_mixed: bool,
 }
 
 /// What a scan of a repo's checkouts found.
@@ -54,10 +56,10 @@ pub async fn list(environment: &Environment, folder: &str) -> Result<Vec<Checkou
 pub async fn scan(repo: &Project) -> laravel::Result<Scan> {
     let environment = Environment::find_or_fail(repo.environment_id).await?;
     let Ok(checkouts) = list(&environment, &repo.path).await else {
-        // Not a repo, or the Environment is unreachable: the rows stay as they were.
+        // Not a repo, so its Worktrees are Folder Copies; unreachable, the rows stay as they were...
         return Ok(Scan {
             branch: None,
-            worktrees: Vec::new(),
+            worktrees: copy_states(&environment, repo).await?,
             adopted: 0,
         });
     };
@@ -87,6 +89,7 @@ pub async fn scan(repo: &Project) -> laravel::Result<Scan> {
                 project_id: row.id,
                 branch: checkout.and_then(|checkout| checkout.branch.clone()),
                 missing: checkout.is_none_or(|checkout| checkout.prunable),
+                is_mixed: false,
             }
         })
         .collect();
@@ -120,6 +123,31 @@ async fn adopt(repo: &Project, checkout: &Checkout) -> laravel::Result<Project> 
         branch: checkout.branch.clone(),
     })
     .await
+}
+
+/// A Folder Copy is on the branch its nested repos are on, mixed when they differ, and missing
+/// when its folder is gone. One that can't be read is left out.
+async fn copy_states(environment: &Environment, repo: &Project) -> laravel::Result<Vec<WorktreeState>> {
+    let copies = Project::query()
+        .filter(Project::parent_id.eq(repo.id) & Project::copy.eq(true))
+        .get()
+        .await?;
+    let mut states = Vec::new();
+    for copy in copies {
+        let Ok(branches) = folder_copies::branches(environment, &copy.path).await else {
+            continue;
+        };
+        let branch = branches.as_ref().and_then(|branches| branches.first().cloned());
+        states.push(WorktreeState {
+            project_id: copy.id,
+            is_mixed: branches
+                .as_ref()
+                .is_some_and(|branches| branches.iter().any(|other| Some(other) != branch.as_ref())),
+            missing: branches.is_none(),
+            branch,
+        });
+    }
+    Ok(states)
 }
 
 /// An ignored file New worktree offers to copy into the new checkout.

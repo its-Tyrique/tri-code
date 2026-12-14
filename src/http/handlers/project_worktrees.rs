@@ -5,7 +5,7 @@ use laravel::validation::invalid;
 use crate::actions;
 use crate::config::commands;
 use crate::models::{Environment, Project, WindowKind, WindowOpener};
-use crate::services::worktrees;
+use crate::services::{folder_copies, worktrees};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -27,9 +27,10 @@ pub struct NewWorktree {
     pub copy_ignored: Option<Vec<String>>,
 }
 
-/// Checks the branch out into `<repo>.worktrees/<name>`, copies the ticked ignored files, saves the
-/// prefix, setup and ticks on the repo, and opens the new Worktree with a shell, and its setup script
-/// in a window of its own.
+/// Checks the branch out into `<repo>.worktrees/<name>` and copies the ticked ignored files there;
+/// a folder that isn't a repo is copied there instead, its nested repos checked out on the branch
+/// (a Folder Copy, ADR 0003). Saves the prefix, setup and ticks on the repo, and opens the new
+/// Worktree with a shell, and its setup script in a window of its own.
 pub async fn store(repo: Project, Valid(input): Valid<NewWorktree>) -> laravel::Result<Redirect> {
     if repo.parent_id.is_some() {
         return Err(laravel::abort(404));
@@ -39,11 +40,12 @@ pub async fn store(repo: Project, Valid(input): Valid<NewWorktree>) -> laravel::
     if !worktrees::is_branch_name(&environment, &repo.path, branch).await {
         invalid!(branch => "That isn't a name git takes for a branch.");
     }
+    let is_repo = worktrees::list(&environment, &repo.path).await.is_ok();
     let existing = worktrees::branches(&environment, &repo.path).await.unwrap_or_default();
-    if input.is_new && existing.iter().any(|name| name == branch) {
+    if is_repo && input.is_new && existing.iter().any(|name| name == branch) {
         invalid!(branch => "The repo has that branch already: check it out instead.");
     }
-    if !input.is_new && !existing.iter().any(|name| name == branch) {
+    if is_repo && !input.is_new && !existing.iter().any(|name| name == branch) {
         invalid!(branch => "The repo has no such branch.");
     }
 
@@ -58,10 +60,13 @@ pub async fn store(repo: Project, Valid(input): Valid<NewWorktree>) -> laravel::
         .map(str::trim)
         .filter(|prefix| !prefix.is_empty());
     let folder = worktrees::folder_for(&repo.path, branch, prefix);
-    if let Err(message) = worktrees::add(&environment, &repo.path, &folder, branch, input.is_new).await {
+    if !is_repo {
+        if let Err(message) = folder_copies::make(&environment, &repo.path, &folder, branch).await {
+            invalid!(branch => message);
+        }
+    } else if let Err(message) = worktrees::add(&environment, &repo.path, &folder, branch, input.is_new).await {
         invalid!(branch => message);
-    }
-    if let Err(message) = worktrees::copy_files(&environment, &repo.path, &folder, &copy).await {
+    } else if let Err(message) = worktrees::copy_files(&environment, &repo.path, &folder, &copy).await {
         invalid!("copyIgnored" => format!("The checkout was made, but copying failed: {message}"));
     }
 
@@ -74,7 +79,7 @@ pub async fn store(repo: Project, Valid(input): Valid<NewWorktree>) -> laravel::
     })
     .await?;
 
-    let worktree = open(&repo, &environment, folder, branch).await?;
+    let worktree = open(&repo, &environment, folder, branch, !is_repo).await?;
     actions::windows::open(
         &worktree,
         WindowKind::Terminal,
@@ -95,7 +100,13 @@ pub async fn store(repo: Project, Valid(input): Valid<NewWorktree>) -> laravel::
 }
 
 /// The Worktree's row, opened: the sidebar lists it under its repo and the Canvas shows it.
-async fn open(repo: &Project, environment: &Environment, folder: String, branch: &str) -> laravel::Result<Project> {
+async fn open(
+    repo: &Project,
+    environment: &Environment,
+    folder: String,
+    branch: &str,
+    is_copy: bool,
+) -> laravel::Result<Project> {
     let last_position: Option<i64> = Project::query()
         .filter(Project::parent_id.eq(repo.id))
         .max(Project::position)
@@ -110,6 +121,7 @@ async fn open(repo: &Project, environment: &Environment, folder: String, branch:
         color: repo.color.clone(),
         parent_id: Some(repo.id),
         branch: Some(branch.to_owned()),
+        copy: is_copy,
         opened_at: laravel::now(),
     })
     .await
