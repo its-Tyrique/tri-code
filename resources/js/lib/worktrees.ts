@@ -7,6 +7,8 @@ export interface WorktreeState {
     /** The branch it is on now; null on a detached HEAD or when its folder is gone. */
     branch: string | null;
     missing: boolean;
+    /** A Folder Copy whose nested repos are on different branches: its label carries ≠. */
+    isMixed: boolean;
 }
 
 /** A repo's checkouts, as `POST /projects/{project}/worktree-scans` answers. */
@@ -55,14 +57,15 @@ export interface Label {
 
 /**
  * The label rule (GLOSSARY.md, Worktree): the user's title; else the branch it is on, less the repo's
- * prefix; else its folder's name.
+ * prefix (with ≠ for a Folder Copy whose repos are on different branches); else its folder's name.
  */
 export function labelOf(worktree: Project, repo: Project | undefined, state: WorktreeState | undefined): Label {
     const folder = worktree.path.split('/').filter(Boolean).pop() ?? worktree.path;
     const branch = state?.branch ?? worktree.branch;
     const tip = [branch, folder].filter(Boolean).join(' · ');
     if (worktree.title) return { text: worktree.title, isNamed: true, tip };
-    if (branch) return { text: unprefixed(branch, repo?.branchPrefix ?? null), isNamed: false, tip };
+    const mixed = state?.isMixed ? ' ≠' : '';
+    if (branch) return { text: unprefixed(branch, repo?.branchPrefix ?? null) + mixed, isNamed: false, tip };
     return { text: folder, isNamed: false, tip };
 }
 
@@ -85,6 +88,8 @@ export interface WorktreeForm {
     copyIgnored: string[];
     ignored: IgnoredFile[];
     branches: string[];
+    /** Not a repo: the folder is copied, and these nested repos are checked out on the branch. */
+    copiedRepos: string[] | null;
 }
 
 export function fetchWorktreeForm(repoId: number): Promise<WorktreeForm> {
@@ -120,6 +125,15 @@ export interface FinishPreview {
     uncommitted: string[];
     /** The checkout's folder is gone already: finishing only forgets it. */
     isMissing: boolean;
+    /** A Folder Copy's: what goes back to the folder, and the files changed on both sides. */
+    changes: CopyChanges | null;
+}
+
+/** What finishing a Folder Copy carries back (`folder_copies::Changes`). */
+export interface CopyChanges {
+    changed: string[];
+    deleted: string[];
+    conflicts: string[];
 }
 
 export interface Finished {
@@ -132,8 +146,14 @@ export function fetchFinishPreview(worktreeId: number): Promise<FinishPreview> {
     return getJson(`/projects/${worktreeId}/finish`, 'The worktree could not be read.');
 }
 
-export function finishWorktree(worktreeId: number, discard: boolean): Promise<Finished> {
-    return sendJson('POST', `/projects/${worktreeId}/finish`, { discard }, 'The worktree could not be finished.');
+/** `copyWins`: a Folder Copy's conflicting files whose copy wins; the folder's wins for the rest. */
+export function finishWorktree(worktreeId: number, discard: boolean, copyWins: string[] = []): Promise<Finished> {
+    return sendJson(
+        'POST',
+        `/projects/${worktreeId}/finish`,
+        { discard, copyWins },
+        'The worktree could not be finished.',
+    );
 }
 
 /** What the dialog says happened to the branch once the Worktree is finished. */

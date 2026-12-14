@@ -50,7 +50,7 @@ describe('labelOf', () => {
     });
 
     test('else the branch git says it is on, less the prefix', () => {
-        const state = { projectId: 2, branch: 'waldo/other', missing: false };
+        const state = { projectId: 2, branch: 'waldo/other', missing: false, isMixed: false };
         expect(labelOf(worktree, repo, state).text).toBe('other');
         expect(labelOf(worktree, repo, undefined).text).toBe('fix-sync');
     });
@@ -86,6 +86,7 @@ describe('New worktree', () => {
             { path: 'people.csv', size: 10 },
         ],
         branches: [],
+        copiedRepos: null,
     });
 
     test('ticks every env file the first time, then what was ticked last time', () => {
@@ -110,4 +111,10 @@ test('Finish says whether the branch was deleted or kept', () => {
     expect(finishedMessage({ branch: 'fix', isBranchDeleted: true })).toBe('Deleted fix: it was merged.');
     expect(finishedMessage({ branch: 'wip', isBranchDeleted: false })).toBe("Kept wip: it isn't merged yet.");
     expect(finishedMessage({ branch: null, isBranchDeleted: false })).toBeNull();
+});
+
+test('a Folder Copy whose repos are on different branches is labelled with ≠', () => {
+    const copy = project({ id: 2, parentId: 1, path: '/code/suite.worktrees/fix', branch: 'fix', copy: true });
+    expect(labelOf(copy, undefined, { projectId: 2, branch: 'fix', missing: false, isMixed: true }).text).toBe('fix ≠');
+    expect(labelOf(copy, undefined, { projectId: 2, branch: 'fix', missing: false, isMixed: false }).text).toBe('fix');
 });

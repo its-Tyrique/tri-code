@@ -2,6 +2,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::models::{Environment, Project};
+use crate::services::folder_copies;
 use crate::services::worktrees::{self, IgnoredFile};
 
 #[derive(Serialize)]
@@ -16,6 +17,8 @@ pub struct WorktreeForm {
     ignored: Vec<IgnoredFile>,
     /// The repo's local branches, to check out one that exists.
     branches: Vec<String>,
+    /// Not a repo: the folder is copied, and these nested repos are checked out on the branch.
+    copied_repos: Option<Vec<String>>,
 }
 
 /// What the New worktree dialog starts from: the repo's saved prefix, setup and ticks, its ignored
@@ -26,6 +29,19 @@ pub async fn show(project: Project) -> laravel::Result<Json<WorktreeForm>> {
     }
     let environment = Environment::find_or_fail(project.environment_id).await?;
     let unprocessable = |message: String| laravel::abort_with(422, message);
+    if worktrees::list(&environment, &project.path).await.is_err() {
+        let repos = folder_copies::repos_in(&environment, &project.path)
+            .await
+            .map_err(unprocessable)?;
+        return Ok(Json(WorktreeForm {
+            branch_prefix: project.branch_prefix,
+            setup: project.setup,
+            copy_ignored: Vec::new(),
+            ignored: Vec::new(),
+            branches: Vec::new(),
+            copied_repos: Some(repos),
+        }));
+    }
     let branches = worktrees::branches(&environment, &project.path)
         .await
         .map_err(unprocessable)?;
@@ -45,5 +61,6 @@ pub async fn show(project: Project) -> laravel::Result<Json<WorktreeForm>> {
             .collect(),
         ignored,
         branches,
+        copied_repos: None,
     }))
 }

@@ -100,6 +100,17 @@
                 {#if errors.branch}<span class="text-xs text-destructive">{errors.branch}</span>{/if}
             </label>
 
+            {#if form.copiedRepos}
+                <p class="rounded-md bg-secondary px-2.5 py-2 text-xs text-muted-foreground">
+                    {repo.name} isn't a repo, so it is copied, without node_modules and the like.
+                    {#if form.copiedRepos.length > 0}
+                        <span class="font-mono text-foreground">{form.copiedRepos.join(', ')}</span>
+                        {form.copiedRepos.length === 1 ? 'is' : 'are'} checked out on the branch instead.
+                    {/if}
+                    Finish carries the copy's changes back.
+                </p>
+            {/if}
+
             <label class="flex flex-col gap-1.5">
                 <span class="text-xs text-muted-foreground">Branch prefix</span>
                 <input class="{inputClass} font-mono" bind:value={prefix} placeholder="waldo/" spellcheck="false" />
