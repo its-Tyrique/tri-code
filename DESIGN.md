@@ -110,11 +110,13 @@ A Window whose body is the branch and its changes, not a terminal: a header row 
 
 ## Settings
 
-The Settings dialog (`components/SettingsDialog.svelte`), opened from the sidebar's Settings or `Mod+,`. The old app's dialog: a 880px box on `popover`, a page list of 216px on the left, the page on the right, its sections as uppercase labels over their controls. Appearance is the only page so far.
+The Settings dialog (`components/SettingsDialog.svelte`), opened from the sidebar's Settings or `Mod+,`. The old app's dialog: a 880px box on `popover`, a page list of 216px on the left, the page on the right, its sections as uppercase labels over their controls. The pages are Appearance and Agents.
 
 - **Theme**: Dark (the default) or Light, from two segmented choices. Light is `:root[data-theme='light']` in `app.css`.
 - **Gap between windows**: a whole px from 0 to 64, default 12.
 - **Fonts**: an Interface font for the app's text and a Code font for the terminals, each a font name. Empty (the default) is the stacks in Type and The terminal; a name goes first in its stack, and a font that isn't installed shows the default until it is. A name can't hold quotes, brackets, semicolons, backslashes or line breaks, since it is written into a CSS string.
+
+- **Agents**: the MCP server's Agent Registration. A bordered list with a row each for Claude Code and pi, its state at the right after a 7px dot: Registered (`success`), Not registered or Runs another copy (`warning`), Not installed (muted). Under it Register (`primary`, disabled when nothing needs it) and the server's name, `tri-code-next`, in mono. A failure shows the agent's own words in `destructive`.
 
 Not yet: the other pages, and the Look's Style (density, corners, window look), which come with the rest of the Appearance page.
 

@@ -1,4 +1,5 @@
 pub mod agent_listener;
+pub mod agent_registration;
 pub mod execution;
 pub mod folders;
 pub mod git;

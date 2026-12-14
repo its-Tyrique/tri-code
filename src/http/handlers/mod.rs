@@ -1,3 +1,4 @@
+pub mod agent_registrations;
 pub mod environment_checks;
 pub mod environment_folders;
 pub mod environments;
