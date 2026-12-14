@@ -35,7 +35,7 @@ Project colours: #7aa2f7, #f7768e, #9ece6a, #bb9af7, #7dcfff, #ff9e64, #f5a3d0, 
 
 ## Type
 
-- UI: `system-ui, "Segoe UI", sans-serif`, 13px / 1.4. Text isn't selectable outside editors and terminals.
+- UI: `"Inter Variable", system-ui, "Segoe UI", sans-serif`, 13px / 1.4. Inter and JetBrains Mono are bundled (`@fontsource-variable`), so every machine has them. Text isn't selectable outside editors and terminals.
 - Mono: `"JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace` for paths, versions and the status line, at 11px.
 - Sizes: 12 and 11 most, 11.5 and 10.5 next; 16 only for a page title. Weight 600 for headers and labels, 400 otherwise.
 - Section labels: 11px, 600, uppercase, letter-spacing .06em, `muted`.
@@ -53,7 +53,7 @@ Project colours: #7aa2f7, #f7768e, #9ece6a, #bb9af7, #7dcfff, #ff9e64, #f5a3d0, 
 
 xterm.js with exactly these options; anything else changes how output looks.
 
-- Font: `"Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace`, 13px, line height 1, letter spacing 0. No fonts are bundled.
+- Font: `"JetBrains Mono Variable", "JetBrains Mono", Menlo, Consolas, monospace` (the bundled JetBrains Mono), 13px, line height 1, letter spacing 0.
 - Cursor: block, not blinking. Scrollback 5000.
 - Theme (dark): background #0e0f12, foreground and cursor #d6d8de, selection #3a3f4b; black #15171c, red #f7768e, green #9ece6a, yellow #e0af68, blue #7aa2f7, magenta #bb9af7, cyan #7dcfff, white #d6d8de, brightBlack #7d828f, brightWhite #d6d8de. The other bright colours are left to xterm's defaults, as the old app left them.
 - Padding: 6px top, 8px left, none right or bottom, on `background`.

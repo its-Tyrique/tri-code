@@ -11,10 +11,10 @@ export function applyTheme(theme: string): void {
 }
 
 /** The app's text font, when the Settings name none (DESIGN.md › Type). */
-export const DEFAULT_SANS = 'system-ui, "Segoe UI", sans-serif';
+export const DEFAULT_SANS = '"Inter Variable", system-ui, "Segoe UI", sans-serif';
 
 /** The terminals' font, when the Settings name none (DESIGN.md › The terminal). */
-export const TERMINAL_FONT = '"Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace';
+export const TERMINAL_FONT = '"JetBrains Mono Variable", "JetBrains Mono", Menlo, Consolas, monospace';
 
 /** A font the Settings name first, then the default stack behind it; the default when none is named. */
 export function fontStack(name: string | null, fallback: string): string {
