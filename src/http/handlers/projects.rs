@@ -45,6 +45,9 @@ pub struct UpdateProject {
     pub transparent_bars: Sometimes<bool>,
     /// A logo file in the Project's folder, or null for the Auto icon. Checked in `update`.
     pub logo: Sometimes<Option<String>>,
+    /// A Worktree's own name, shown with ◆; null goes back to following its branch.
+    #[validate(max_length(255))]
+    pub title: Sometimes<Option<String>>,
 }
 
 impl ValidatesRequest for UpdateProject {
@@ -129,11 +132,18 @@ pub async fn update(mut project: Project, Valid(input): Valid<UpdateProject>) ->
 /// Removes the Project from the sidebar and ends its Windows' Terminals; its folder stays. Removing the open
 /// Project leaves none open, rather than falling back to the one opened before it.
 pub async fn destroy(project: Project, terminals: Inject<Terminals>) -> laravel::Result<Redirect> {
-    let windows = Window::query().filter(Window::project_id.eq(project.id)).get().await?;
+    // Its Worktrees' rows go with it, so their Terminals end too; their folders stay.
+    let worktrees = Project::query().filter(Project::parent_id.eq(project.id)).get().await?;
+    let mut project_ids: Vec<u64> = worktrees.iter().map(|worktree| worktree.id).collect();
+    project_ids.push(project.id);
+    let windows = Window::query()
+        .filter(Window::project_id.is_in(project_ids.clone()))
+        .get()
+        .await?;
     terminals::end_terminals_of(&terminals, &windows).await?;
 
     let open_project = Project::query().scope(Project::opened_last).first().await?;
-    if open_project.is_some_and(|open| open.id == project.id) {
+    if open_project.is_some_and(|open| project_ids.contains(&open.id)) {
         update!(Project::query() { opened_at: None::<Timestamp> }).await?;
     }
     // Its Windows go with it: their foreign key cascades.

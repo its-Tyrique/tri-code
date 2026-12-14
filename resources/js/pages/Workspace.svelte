@@ -18,6 +18,7 @@
     import { applyInterfaceFont, applyTheme } from '@/lib/theme';
     import { surfaceStyle } from '@/lib/transparency';
     import { closeWindow, focusWindow, goToWorkspace, openWindow, sendWindow } from '@/lib/windows';
+    import { lookOf } from '@/lib/worktrees';
     import { router } from '@inertiajs/svelte';
     import type { Command, Environment, Settings, Window } from '@/types/workspace';
 
@@ -49,12 +50,13 @@
         version,
     }: Props = $props();
 
-    let openProject = $derived(
-        environments.flatMap((environment) => environment.projects).find((project) => project.id === openProjectId),
-    );
+    let allProjects = $derived(environments.flatMap((environment) => environment.projects));
+    let openProject = $derived(allProjects.find((project) => project.id === openProjectId));
+    // A Worktree wears its repo's colour and Backdrop.
+    let look = $derived(openProject ? lookOf(openProject, allProjects) : undefined);
     // The bars (sidebar and header) take the Windows' Transparency only when the Project says so.
-    let barTransparency = $derived(openProject?.transparentBars ? openProject.transparency : 0);
-    let barFrosted = $derived(openProject?.frosted ?? false);
+    let barTransparency = $derived(look?.transparentBars ? look.transparency : 0);
+    let barFrosted = $derived(look?.frosted ?? false);
     let sidebarStyle = $derived(surfaceStyle('sidebar', barTransparency, barFrosted));
     let headerStyle = $derived(surfaceStyle('card', barTransparency, barFrosted));
     let isOpenProjectDialogOpen = $state(false);
@@ -74,7 +76,7 @@
 
     // DESIGN.md: `primary` is the open Project's colour, everywhere in the app.
     $effect(() => {
-        if (openProject) document.documentElement.style.setProperty('--primary', openProject.color);
+        if (look) document.documentElement.style.setProperty('--primary', look.color);
         else document.documentElement.style.removeProperty('--primary');
     });
 
@@ -201,12 +203,12 @@
                     {windows}
                     {focusedWindowId}
                     workspace={openProject.workspace}
-                    background={openProject.background}
-                    accent={openProject.color}
-                    dim={openProject.dim}
+                    background={look?.background ?? openProject.background}
+                    accent={look?.color ?? openProject.color}
+                    dim={look?.dim ?? openProject.dim}
                     gap={settings.gap}
-                    transparency={openProject.transparency}
-                    frosted={openProject.frosted}
+                    transparency={look?.transparency ?? openProject.transparency}
+                    frosted={look?.frosted ?? openProject.frosted}
                     codeFont={settings.codeFont}
                 />
             {/key}

@@ -301,7 +301,12 @@ fn hunk_starts(header: &str) -> (u32, u32) {
 
 /// Runs `git -C <folder> <arguments>` for at most 10s and gives what it printed; an exit of 1
 /// counts as success when `one_is_ok`.
-async fn read(environment: &Environment, folder: &str, arguments: &[&str], one_is_ok: bool) -> Result<String, String> {
+pub(crate) async fn read(
+    environment: &Environment,
+    folder: &str,
+    arguments: &[&str],
+    one_is_ok: bool,
+) -> Result<String, String> {
     let mut command = vec!["sh", "-c", SCRIPT, "sh", folder];
     command.extend_from_slice(arguments);
     run(environment, &command, None, 10, one_is_ok).await
@@ -309,7 +314,7 @@ async fn read(environment: &Environment, folder: &str, arguments: &[&str], one_i
 
 /// Runs `git -C <folder> <arguments>` for at most `seconds`, `input` on its stdin; an error is git's
 /// own message, or why it couldn't run.
-async fn git(
+pub(crate) async fn git(
     environment: &Environment,
     folder: &str,
     arguments: &[&str],

@@ -22,6 +22,19 @@ export interface Project {
     transparentBars: boolean;
     /** The logo file in its folder the sidebar shows, or null for the Auto icon. */
     logo: string | null;
+    /** The repo's Project a Worktree is a checkout of; null for a Project of its own. */
+    parentId: number | null;
+    /** The branch a Worktree was made for; the scan says which it is on now. */
+    branch: string | null;
+    /** A Folder Copy (ADR 0003) rather than a git worktree. */
+    copy: boolean;
+    /** The user's name for a Worktree, shown with ◆ in place of its branch. */
+    title: string | null;
+    /** On a repo's Project: the prefix a new Worktree's branch starts with. */
+    branchPrefix: string | null;
+    setup: string | null;
+    /** On a repo's Project: the ignored files a new Worktree copies, one pattern per line. */
+    copyIgnored: string | null;
 }
 
 interface WindowBase {
