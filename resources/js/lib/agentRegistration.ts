@@ -1,3 +1,5 @@
+import { xsrfToken } from './http';
+
 /** Where an agent stands with the app's MCP server, as `src/services/agent_registration.rs` reads it. */
 export interface AgentRegistration {
     /** The agent's command is on the login shell's PATH. */
@@ -46,10 +48,4 @@ async function send(method: 'GET' | 'POST'): Promise<Registrations> {
         throw new Error(body?.message ?? `The agents could not be read (${response.status}).`);
     }
     return response.json();
-}
-
-/** The CSRF token the app puts in the `XSRF-TOKEN` cookie, which `fetch` doesn't send on its own. */
-function xsrfToken(): string {
-    const cookie = document.cookie.split('; ').find((part) => part.startsWith('XSRF-TOKEN='));
-    return cookie ? decodeURIComponent(cookie.slice('XSRF-TOKEN='.length)) : '';
 }

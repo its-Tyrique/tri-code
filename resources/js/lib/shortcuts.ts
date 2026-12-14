@@ -28,6 +28,8 @@ export const keyTable = {
     // The old app's New shell: the Hotkey Modifier and Enter. Opens the same shell as New Window.
     newShell: { mac: 'Mod+Enter', other: 'Alt+Enter' },
     closeWindow: { mac: 'Mod+W', other: 'Alt+W' },
+    // In the Git Window's message box; in a text field it wins over New shell.
+    commit: { mac: 'Mod+Enter', other: 'Mod+Enter' },
     // Focus moves between the workspace's Windows as in a tiling window manager: ⌘ arrows on a Mac
     // (taking them from the shell, where they would jump along the line), vim's H J K L elsewhere.
     focusLeft: { mac: 'Mod+ArrowLeft', other: 'Alt+H' },
