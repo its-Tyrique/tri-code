@@ -1,14 +1,24 @@
 <script lang="ts">
     import DiffPane from '@/components/DiffPane.svelte';
+    import PushDrawer from '@/components/PushDrawer.svelte';
     import Button from '@/components/ui/Button.svelte';
     import Modal from '@/components/ui/Modal.svelte';
     import {
+        abortOperation,
         type Change,
         commit,
+        continueOperation,
         discard,
         fetchGitStatus,
+        fetchUpstream,
         type GitStatus,
+        nextStep,
+        pull,
+        type PullMode,
+        push,
         type Saved,
+        savedPullOptions,
+        savePullOptions,
         sideLetter,
         splitPath,
         stage,
@@ -16,7 +26,7 @@
         unstage,
     } from '@/lib/git';
     import { matchesShortcut, shortcutFor, shortcutLabel } from '@/lib/shortcuts';
-    import { Minus, Plus, RefreshCw, Undo2, X } from '@lucide/svelte';
+    import { ArrowDown, ArrowUp, Check, ChevronDown, Minus, Plus, RefreshCw, Undo2, X } from '@lucide/svelte';
     import { untrack } from 'svelte';
 
     interface Props {
@@ -37,6 +47,11 @@
     let discarding = $state<Change | null>(null);
     // Discards that Undo can still put back, the latest last; they last while the Window is open.
     let undos = $state<Saved[]>([]);
+    let pullOptions = $state(savedPullOptions());
+    let isPullMenuOpen = $state(false);
+    let isPushOpen = $state(false);
+    // The network step under way, for its label.
+    let working = $state<'pull' | 'push' | null>(null);
 
     const staged = $derived(status?.changes.filter((change) => change.staged) ?? []);
     const unstaged = $derived(status?.changes.filter((change) => change.unstaged) ?? []);
@@ -44,6 +59,14 @@
     const selectedChange = $derived(
         selected && (selected.list === 'staged' ? staged : unstaged).find((change) => change.path === selected?.path),
     );
+    const conflicts = $derived(status?.changes.filter((change) => change.conflicted) ?? []);
+    const step = $derived(status ? nextStep(status) : null);
+    const isDetached = $derived(status?.branch === 'HEAD (detached)');
+    const pullModes: [PullMode, string][] = [
+        ['rebase', 'Rebase'],
+        ['merge', 'Merge'],
+        ['fast_forward_only', 'Fast-forward only'],
+    ];
     const canCommit = $derived(staged.length > 0 && message.trim() !== '' && !isBusy);
 
     // Only the latest read lands, so a slow one can't put back what an action just changed...
@@ -94,6 +117,47 @@
         if (await act(() => undoDiscard(windowId, saved))) undos = undos.slice(0, -1);
     }
 
+    async function pullNow() {
+        working = 'pull';
+        await act(() => pull(windowId, pullOptions));
+        working = null;
+    }
+
+    async function pushTo(remote?: string) {
+        working = 'push';
+        if (await act(() => push(windowId, remote))) isPushOpen = false;
+        working = null;
+    }
+
+    function onPushClick() {
+        if (status?.upstream) void pushTo();
+        else isPushOpen = true;
+    }
+
+    function choosePull(change: Partial<typeof pullOptions>) {
+        pullOptions = { ...pullOptions, ...change };
+        savePullOptions(pullOptions);
+    }
+
+    // The count to pull is only as fresh as the last fetch: fetch on open, on focus, and each minute...
+    let fetchedAt = 0;
+
+    async function fetchQuietly() {
+        if (isBusy || Date.now() - fetchedAt < 60_000) return;
+        fetchedAt = Date.now();
+        const read = ++reads;
+        try {
+            const next = await fetchUpstream(windowId);
+            if (read === reads) status = next;
+        } catch {
+            // No remote, or offline: the count stays as it was.
+        }
+    }
+
+    function onWindowPointerDown(event: PointerEvent) {
+        if (!(event.target instanceof Element && event.target.closest('[data-pull-menu]'))) isPullMenuOpen = false;
+    }
+
     async function commitStaged() {
         if (!canCommit) return;
         if (await act(() => commit(windowId, message))) message = '';
@@ -112,15 +176,43 @@
     // Fresh while on screen: on open, every 10s, and when the app comes back to the front.
     $effect(() => {
         void windowId;
-        untrack(() => void refresh());
+        untrack(() => void refresh().then(fetchQuietly));
         const timer = setInterval(() => {
-            if (document.visibilityState === 'visible') void refresh();
+            if (document.visibilityState === 'visible') void refresh().then(fetchQuietly);
         }, 10_000);
         return () => clearInterval(timer);
     });
 </script>
 
-<svelte:window onfocus={() => void refresh()} />
+<svelte:window onfocus={() => void refresh().then(fetchQuietly)} onpointerdown={onWindowPointerDown} />
+
+{#snippet stepButton(kind: 'pull' | 'push', count: number, disabled: boolean, onclick: () => void)}
+    {@const isNext = step === kind}
+    <button
+        type="button"
+        class="flex items-center gap-1.25 rounded px-2.25 py-0.75 disabled:opacity-50 {isNext
+            ? 'bg-primary font-semibold text-primary-foreground'
+            : 'text-muted-foreground hover:bg-accent hover:text-foreground'}"
+        {disabled}
+        {onclick}
+    >
+        {#if kind === 'pull'}<ArrowDown size={12} />{:else}<ArrowUp size={12} />{/if}
+        {#if working === kind}
+            {kind === 'pull' ? 'Pulling…' : 'Pushing…'}
+        {:else}
+            {kind === 'pull' ? 'Pull' : 'Push'}
+        {/if}
+        {#if count > 0}
+            <span
+                class="rounded-lg px-1.25 text-[10.5px] tabular-nums {isNext
+                    ? 'bg-primary-foreground/25'
+                    : 'bg-secondary text-foreground'}"
+            >
+                {count}
+            </span>
+        {/if}
+    </button>
+{/snippet}
 
 {#snippet row(change: Change, side: Side)}
     {@const { letter, tone } = sideLetter(change, side)}
@@ -193,18 +285,75 @@
                 <span class="rounded border border-border px-1.5 py-px font-mono text-[11px] text-muted-foreground">
                     {status.upstream}
                 </span>
-            {/if}
-            {#if status.ahead > 0}
-                <span class="text-muted-foreground tabular-nums" title="Commits to push">↑{status.ahead}</span>
-            {/if}
-            {#if status.behind > 0}
-                <span class="text-warning tabular-nums" title="Commits to pull">↓{status.behind}</span>
+            {:else if !isDetached}
+                <span class="shrink-0 text-muted-foreground">no upstream yet</span>
             {/if}
             <span class="shrink-0 text-muted-foreground">{status.changes.length} changed</span>
+            <span class="grow"></span>
+            <div class="flex shrink-0 items-center gap-0.5">
+                <div class="relative flex items-center" data-pull-menu>
+                    {@render stepButton(
+                        'pull',
+                        status.behind,
+                        isBusy || !status.upstream || status.operation !== null,
+                        () => void pullNow(),
+                    )}
+                    <button
+                        type="button"
+                        class="grid size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                        aria-label="How to pull"
+                        aria-expanded={isPullMenuOpen}
+                        onclick={() => (isPullMenuOpen = !isPullMenuOpen)}
+                    >
+                        <ChevronDown size={12} />
+                    </button>
+                    {#if isPullMenuOpen}
+                        <div
+                            class="absolute top-full right-0 z-20 mt-1 min-w-48 rounded-lg border border-border bg-popover p-1 shadow-[0_18px_50px_-12px_var(--shadow)]"
+                            role="menu"
+                        >
+                            {#each pullModes as [mode, label] (mode)}
+                                <button
+                                    type="button"
+                                    role="menuitemradio"
+                                    aria-checked={pullOptions.mode === mode}
+                                    class="flex w-full items-center gap-2 rounded-[5px] px-2 py-1.25 text-left text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                                    onclick={() => choosePull({ mode })}
+                                >
+                                    <span class="w-3.5">
+                                        {#if pullOptions.mode === mode}<Check size={14} />{/if}
+                                    </span>
+                                    {label}
+                                </button>
+                            {/each}
+                            <div class="my-1 border-t border-border"></div>
+                            <button
+                                type="button"
+                                role="menuitemcheckbox"
+                                aria-checked={pullOptions.autostash}
+                                class="flex w-full items-center gap-2 rounded-[5px] px-2 py-1.25 text-left text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                                onclick={() => choosePull({ autostash: !pullOptions.autostash })}
+                            >
+                                <span class="w-3.5">
+                                    {#if pullOptions.autostash}<Check size={14} />{/if}
+                                </span>
+                                Autostash
+                            </button>
+                        </div>
+                    {/if}
+                </div>
+                <span class="text-border">›</span>
+                {@render stepButton(
+                    'push',
+                    status.ahead,
+                    isBusy || isDetached || status.operation !== null,
+                    onPushClick,
+                )}
+            </div>
         {/if}
         <button
             type="button"
-            class="ml-auto grid size-5.5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+            class="grid size-5.5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
             aria-label="Refresh"
             title="Refresh"
             disabled={isBusy}
@@ -214,10 +363,28 @@
         </button>
     </div>
 
+    {#if status?.operation}
+        <div class="flex shrink-0 items-center gap-2 border-b border-border bg-warning/10 px-2.5 py-1.5 text-warning">
+            <span class="grow">
+                A {status.operation} stopped on a conflict{conflicts.length > 0
+                    ? ` in ${conflicts.length} ${conflicts.length === 1 ? 'file' : 'files'}`
+                    : ''}. Resolve, stage, then continue.
+            </span>
+            <Button variant="ghost" disabled={isBusy} onclick={() => act(() => abortOperation(windowId))}>Abort</Button>
+            <Button
+                variant="primary"
+                disabled={isBusy || conflicts.length > 0}
+                onclick={() => act(() => continueOperation(windowId))}
+            >
+                Continue
+            </Button>
+        </div>
+    {/if}
+
     {#if readError && !status}
         <p class="p-2.5 text-destructive">{readError}</p>
     {:else}
-        <div class="grid min-h-0 grow grid-cols-[minmax(200px,300px)_1fr]">
+        <div class="relative grid min-h-0 grow grid-cols-[minmax(200px,300px)_1fr]">
             <div class="flex min-h-0 flex-col border-r border-border">
                 <div class="grid gap-1.5 border-b border-border p-2">
                     <textarea
@@ -247,6 +414,40 @@
                     {:else if status && status.changes.length === 0}
                         <p class="px-1 py-1 text-muted-foreground">Nothing has changed.</p>
                     {/if}
+                    {#if conflicts.length > 0}
+                        <div
+                            class="flex h-6 items-center px-1 text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase"
+                        >
+                            Conflicts · {conflicts.length}
+                        </div>
+                        <ul class="mb-1.5 grid gap-px">
+                            {#each conflicts as change (change.path)}
+                                {@const { folder, name } = splitPath(change.path)}
+                                <li
+                                    class="group flex items-center gap-2 rounded-[5px] py-0.75 pr-0.5 pl-1.5 hover:bg-accent"
+                                >
+                                    <span
+                                        class="w-3.5 shrink-0 text-center font-mono text-[11px] font-bold text-destructive"
+                                    >
+                                        !
+                                    </span>
+                                    <span class="min-w-0 grow truncate font-mono text-[11px] text-foreground">
+                                        <span class="text-muted-foreground">{folder}</span>{name}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        class="invisible grid size-5 shrink-0 place-items-center rounded text-muted-foreground group-hover:visible hover:bg-secondary hover:text-foreground focus-visible:visible"
+                                        aria-label={`Mark ${change.path} resolved`}
+                                        title="Stage as resolved"
+                                        disabled={isBusy}
+                                        onclick={() => act(() => stage(windowId, [change.path]))}
+                                    >
+                                        <Plus size={14} />
+                                    </button>
+                                </li>
+                            {/each}
+                        </ul>
+                    {/if}
                     {#if staged.length > 0}
                         {@render section('Staged', staged, 'staged')}
                     {/if}
@@ -261,6 +462,15 @@
                 <DiffPane {windowId} change={selectedChange} list={selected.list} {status} />
             {:else}
                 <div class="grid place-items-center p-4 text-muted-foreground">Select a file to see its diff.</div>
+            {/if}
+            {#if isPushOpen && status}
+                <PushDrawer
+                    {windowId}
+                    branch={status.branch}
+                    isBusy={working === 'push'}
+                    onPush={(remote) => void pushTo(remote)}
+                    onClose={() => (isPushOpen = false)}
+                />
             {/if}
         </div>
     {/if}

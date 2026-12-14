@@ -5,13 +5,15 @@ import {
     changeLabel,
     type DiffLine,
     diffSide,
+    type GitStatus,
+    nextStep,
     sideLetter,
     splitPath,
     splitRows,
 } from './git';
 
 function change(code: string, path = 'a.rs'): Change {
-    return { code, path, staged: code[0] !== ' ' && code[0] !== '?', unstaged: code[1] !== ' ' };
+    return { code, path, staged: code[0] !== ' ' && code[0] !== '?', unstaged: code[1] !== ' ', conflicted: false };
 }
 
 describe('changeLabel', () => {
@@ -105,5 +107,31 @@ describe('splitRows', () => {
     test('a removal with nothing added leaves the right side empty', () => {
         const gone = line('removed', 'gone');
         expect(splitRows([gone])).toEqual([{ left: gone, right: null }]);
+    });
+});
+
+describe('nextStep', () => {
+    const status = (over: Partial<GitStatus>): GitStatus => ({
+        branch: 'main',
+        upstream: 'origin/main',
+        ahead: 0,
+        behind: 0,
+        changes: [],
+        operation: null,
+        ...over,
+    });
+
+    test('commits to pull come before commits to push', () => {
+        expect(nextStep(status({ ahead: 1, behind: 2 }))).toBe('pull');
+        expect(nextStep(status({ ahead: 1 }))).toBe('push');
+    });
+
+    test('a branch never pushed lights Push', () => {
+        expect(nextStep(status({ upstream: null }))).toBe('push');
+    });
+
+    test('nothing is lit when in step, or while a pull is stopped', () => {
+        expect(nextStep(status({}))).toBe(null);
+        expect(nextStep(status({ behind: 1, operation: 'rebase' }))).toBe(null);
     });
 });
