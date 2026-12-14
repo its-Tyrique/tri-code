@@ -1,11 +1,10 @@
-use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::actions;
+use crate::actions::worktrees::{Checkout, Refusal};
 use crate::config::commands;
-use crate::models::{Environment, Project, WindowKind, WindowOpener};
-use crate::services::{folder_copies, worktrees};
+use crate::models::{Project, WindowKind, WindowOpener};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -27,59 +26,24 @@ pub struct NewWorktree {
     pub copy_ignored: Option<Vec<String>>,
 }
 
-/// Checks the branch out into `<repo>.worktrees/<name>` and copies the ticked ignored files there;
-/// a folder that isn't a repo is copied there instead, its nested repos checked out on the branch
-/// (a Folder Copy, ADR 0003). Saves the prefix, setup and ticks on the repo, and opens the new
-/// Worktree with a shell, and its setup script in a window of its own.
+/// Makes the Worktree (`actions::worktrees::create`) and opens it with a shell, and its setup script
+/// in a window of its own.
 pub async fn store(repo: Project, Valid(input): Valid<NewWorktree>) -> laravel::Result<Redirect> {
     if repo.parent_id.is_some() {
         return Err(laravel::abort(404));
     }
-    let environment = Environment::find_or_fail(repo.environment_id).await?;
-    let branch = input.branch.trim();
-    if !worktrees::is_branch_name(&environment, &repo.path, branch).await {
-        invalid!(branch => "That isn't a name git takes for a branch.");
-    }
-    let is_repo = worktrees::list(&environment, &repo.path).await.is_ok();
-    let existing = worktrees::branches(&environment, &repo.path).await.unwrap_or_default();
-    if is_repo && input.is_new && existing.iter().any(|name| name == branch) {
-        invalid!(branch => "The repo has that branch already: check it out instead.");
-    }
-    if is_repo && !input.is_new && !existing.iter().any(|name| name == branch) {
-        invalid!(branch => "The repo has no such branch.");
-    }
+    let checkout = Checkout {
+        branch: input.branch,
+        is_new: input.is_new,
+        branch_prefix: input.branch_prefix,
+        setup: input.setup,
+        copy_ignored: input.copy_ignored.unwrap_or_default(),
+    };
+    let worktree = match actions::worktrees::create(repo.clone(), checkout, true).await? {
+        Ok(worktree) => worktree,
+        Err(Refusal { field, message }) => invalid!(field.to_owned() => message),
+    };
 
-    let copy = input.copy_ignored.unwrap_or_default();
-    if let Some(file) = copy.iter().find(|file| worktrees::leaves(file)) {
-        invalid!("copyIgnored" => format!("{file} is not inside the repo."));
-    }
-
-    let prefix = input
-        .branch_prefix
-        .as_deref()
-        .map(str::trim)
-        .filter(|prefix| !prefix.is_empty());
-    let folder = worktrees::folder_for(&repo.path, branch, prefix);
-    if !is_repo {
-        if let Err(message) = folder_copies::make(&environment, &repo.path, &folder, branch).await {
-            invalid!(branch => message);
-        }
-    } else if let Err(message) = worktrees::add(&environment, &repo.path, &folder, branch, input.is_new).await {
-        invalid!(branch => message);
-    } else if let Err(message) = worktrees::copy_files(&environment, &repo.path, &folder, &copy).await {
-        invalid!("copyIgnored" => format!("The checkout was made, but copying failed: {message}"));
-    }
-
-    let setup = input.setup.filter(|setup| !setup.trim().is_empty());
-    let mut repo = repo;
-    update!(repo {
-        branch_prefix: prefix.map(str::to_owned),
-        setup: setup.clone(),
-        copy_ignored: (!copy.is_empty()).then(|| copy.join("\n")),
-    })
-    .await?;
-
-    let worktree = open(&repo, &environment, folder, branch, !is_repo).await?;
     actions::windows::open(
         &worktree,
         WindowKind::Terminal,
@@ -87,42 +51,7 @@ pub async fn store(repo: Project, Valid(input): Valid<NewWorktree>) -> laravel::
         WindowOpener::User,
     )
     .await?;
-    if setup.is_some() {
-        actions::windows::open(
-            &worktree,
-            WindowKind::Terminal,
-            Some(commands::SETUP.to_owned()),
-            WindowOpener::User,
-        )
-        .await?;
-    }
+    let repo = Project::find_or_fail(repo.id).await?;
+    actions::worktrees::open_setup(&repo, &worktree).await?;
     Ok(Redirect::back())
-}
-
-/// The Worktree's row, opened: the sidebar lists it under its repo and the Canvas shows it.
-async fn open(
-    repo: &Project,
-    environment: &Environment,
-    folder: String,
-    branch: &str,
-    is_copy: bool,
-) -> laravel::Result<Project> {
-    let last_position: Option<i64> = Project::query()
-        .filter(Project::parent_id.eq(repo.id))
-        .max(Project::position)
-        .await?;
-    let name = folder.rsplit('/').next().unwrap_or(branch).to_owned();
-
-    create!(Project {
-        environment,
-        name,
-        path: folder,
-        position: last_position.map_or(0, |position| position + 1),
-        color: repo.color.clone(),
-        parent_id: Some(repo.id),
-        branch: Some(branch.to_owned()),
-        copy: is_copy,
-        opened_at: laravel::now(),
-    })
-    .await
 }

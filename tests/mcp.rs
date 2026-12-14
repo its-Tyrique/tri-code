@@ -112,7 +112,8 @@ async fn tools_list_answers_with_the_tools_and_their_hints(app: Application) -> 
                 { "name": "open_window", "annotations": { "readOnlyHint": false, "destructiveHint": false } },
                 { "name": "send", "inputSchema": { "required": ["window", "text"] } },
                 { "name": "close_window", "annotations": { "readOnlyHint": false, "destructiveHint": true } },
-                { "name": "notify", "inputSchema": { "required": ["message"] } }
+                { "name": "notify", "inputSchema": { "required": ["message"] } },
+                { "name": "create_worktree", "inputSchema": { "required": ["branch"] } }
             ] }
         }));
 

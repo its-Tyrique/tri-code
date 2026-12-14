@@ -2,6 +2,7 @@
 //! (`readOnlyHint`, `destructiveHint`), and `handle`, which acts for the calling Window.
 
 pub mod close_window;
+pub mod create_worktree;
 pub mod list_windows;
 pub mod notify;
 pub mod open_window;
@@ -31,6 +32,7 @@ pub fn specs() -> Vec<Value> {
         send::spec(),
         close_window::spec(),
         notify::spec(),
+        create_worktree::spec(),
     ]
 }
 
@@ -64,6 +66,10 @@ pub async fn call(name: &str, arguments: Value, caller: &Window) -> Outcome {
         },
         notify::NAME => match input(arguments) {
             Ok(input) => notify::handle(caller, input).await,
+            Err(problem) => Ok(Err(problem)),
+        },
+        create_worktree::NAME => match input(arguments) {
+            Ok(input) => create_worktree::handle(caller, input).await,
             Err(problem) => Ok(Err(problem)),
         },
         other => Ok(Err(format!("unknown tool {other}"))),
