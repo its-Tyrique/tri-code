@@ -1,5 +1,6 @@
 <script lang="ts">
     import DiffPane from '@/components/DiffPane.svelte';
+    import PullRequestDrawer from '@/components/PullRequestDrawer.svelte';
     import PushDrawer from '@/components/PushDrawer.svelte';
     import Button from '@/components/ui/Button.svelte';
     import Modal from '@/components/ui/Modal.svelte';
@@ -10,10 +11,13 @@
         continueOperation,
         discard,
         fetchGitStatus,
+        fetchPullRequest,
         fetchUpstream,
         type GitStatus,
+        isChecking,
         nextStep,
         pull,
+        type PullRequest,
         type PullMode,
         push,
         type Saved,
@@ -26,7 +30,18 @@
         unstage,
     } from '@/lib/git';
     import { matchesShortcut, shortcutFor, shortcutLabel } from '@/lib/shortcuts';
-    import { ArrowDown, ArrowUp, Check, ChevronDown, Minus, Plus, RefreshCw, Undo2, X } from '@lucide/svelte';
+    import {
+        ArrowDown,
+        ArrowUp,
+        Check,
+        ChevronDown,
+        GitPullRequest,
+        Minus,
+        Plus,
+        RefreshCw,
+        Undo2,
+        X,
+    } from '@lucide/svelte';
     import { untrack } from 'svelte';
 
     interface Props {
@@ -52,6 +67,10 @@
     let isPushOpen = $state(false);
     // The network step under way, for its label.
     let working = $state<'pull' | 'push' | null>(null);
+    // The branch's pull request: undefined until gh has been asked, null when it has none.
+    let pullRequest = $state<PullRequest | null | undefined>(undefined);
+    let isPullRequestOpen = $state(false);
+    let pullRequestError = $state<string | null>(null);
 
     const staged = $derived(status?.changes.filter((change) => change.staged) ?? []);
     const unstaged = $derived(status?.changes.filter((change) => change.unstaged) ?? []);
@@ -60,7 +79,7 @@
         selected && (selected.list === 'staged' ? staged : unstaged).find((change) => change.path === selected?.path),
     );
     const conflicts = $derived(status?.changes.filter((change) => change.conflicted) ?? []);
-    const step = $derived(status ? nextStep(status) : null);
+    const step = $derived(status ? nextStep(status, pullRequest) : null);
     const isDetached = $derived(status?.branch === 'HEAD (detached)');
     const pullModes: [PullMode, string][] = [
         ['rebase', 'Rebase'],
@@ -127,7 +146,48 @@
         working = 'push';
         if (await act(() => push(windowId, remote))) isPushOpen = false;
         working = null;
+        void readPullRequest();
     }
+
+    // gh is slower than git and goes to GitHub: read the pull request on open, on focus, after a
+    // push, when the branch changes, and every 15s only while a check is still running...
+    let pullRequestReads = 0;
+    let pullRequestBranch: string | null = null;
+
+    async function readPullRequest() {
+        const read = ++pullRequestReads;
+        try {
+            const next = await fetchPullRequest(windowId);
+            if (read === pullRequestReads) pullRequest = next;
+            pullRequestError = null;
+        } catch (failure) {
+            // No gh, not signed in, or offline: the step says why and stays as it was.
+            if (read === pullRequestReads) pullRequestError = messageOf(failure, 'gh could not be asked.');
+        }
+    }
+
+    function onPullRequestCreated(created: PullRequest | null) {
+        pullRequestReads++;
+        pullRequest = created;
+    }
+
+    $effect(() => {
+        const branch = status?.branch ?? null;
+        if (branch === null || branch === pullRequestBranch) return;
+        pullRequestBranch = branch;
+        untrack(() => {
+            pullRequest = undefined;
+            void readPullRequest();
+        });
+    });
+
+    $effect(() => {
+        if (!isChecking(pullRequest)) return;
+        const timer = setInterval(() => {
+            if (document.visibilityState === 'visible') void readPullRequest();
+        }, 15_000);
+        return () => clearInterval(timer);
+    });
 
     function onPushClick() {
         if (status?.upstream) void pushTo();
@@ -184,7 +244,13 @@
     });
 </script>
 
-<svelte:window onfocus={() => void refresh().then(fetchQuietly)} onpointerdown={onWindowPointerDown} />
+<svelte:window
+    onfocus={() => {
+        void refresh().then(fetchQuietly);
+        void readPullRequest();
+    }}
+    onpointerdown={onWindowPointerDown}
+/>
 
 {#snippet stepButton(kind: 'pull' | 'push', count: number, disabled: boolean, onclick: () => void)}
     {@const isNext = step === kind}
@@ -349,6 +415,32 @@
                     isBusy || isDetached || status.operation !== null,
                     onPushClick,
                 )}
+                <span class="text-border">›</span>
+                <button
+                    type="button"
+                    class="flex items-center gap-1.25 rounded px-2.25 py-0.75 disabled:opacity-50 {step === 'pr'
+                        ? 'bg-primary font-semibold text-primary-foreground'
+                        : 'text-muted-foreground hover:bg-accent hover:text-foreground'}"
+                    disabled={isDetached || !status.upstream || pullRequest === undefined}
+                    title={pullRequestError ?? (pullRequest === undefined ? 'Asking gh…' : undefined)}
+                    onclick={() => {
+                        isPushOpen = false;
+                        isPullRequestOpen = true;
+                    }}
+                >
+                    <GitPullRequest size={12} />
+                    {pullRequest?.state === 'open' ? `#${pullRequest.number}` : 'PR'}
+                    {#if pullRequest?.state === 'open' && pullRequest.checks.length > 0}
+                        {@const failed = pullRequest.checks.some((check) => check.outcome === 'failed')}
+                        <span
+                            class="size-1.5 rounded-full {failed
+                                ? 'bg-destructive'
+                                : isChecking(pullRequest)
+                                  ? 'bg-warning'
+                                  : 'bg-success'}"
+                        ></span>
+                    {/if}
+                </button>
             </div>
         {/if}
         <button
@@ -470,6 +562,15 @@
                     isBusy={working === 'push'}
                     onPush={(remote) => void pushTo(remote)}
                     onClose={() => (isPushOpen = false)}
+                />
+            {/if}
+            {#if isPullRequestOpen && status && pullRequest !== undefined}
+                <PullRequestDrawer
+                    {windowId}
+                    branch={status.branch}
+                    {pullRequest}
+                    onCreated={onPullRequestCreated}
+                    onClose={() => (isPullRequestOpen = false)}
                 />
             {/if}
         </div>

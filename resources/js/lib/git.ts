@@ -1,4 +1,4 @@
-import { sendJson } from './http';
+import { getJson, sendJson } from './http';
 
 /** A folder's branch, upstream and changed files, as `GET /windows/{window}/git` returns them (`src/services/git.rs`). */
 export interface GitStatus {
@@ -138,12 +138,92 @@ export function savePullOptions(options: PullOptions) {
     localStorage.setItem(pullKey, JSON.stringify(options));
 }
 
-/** The step the flow lights next: pull what came in first, then push what is here. */
-export function nextStep(status: GitStatus): 'pull' | 'push' | null {
+/** Branches a pull request usually goes into, never out of: the PR step isn't lit on them. */
+const trunks = ['main', 'master'];
+
+/**
+ * The step the flow lights next: pull what came in first, then push what is here, then open the
+ * pull request. `pullRequest` is undefined until it has been read.
+ */
+export function nextStep(status: GitStatus, pullRequest?: PullRequest | null): 'pull' | 'push' | 'pr' | null {
     if (status.operation) return null;
     if (status.behind > 0) return 'pull';
     if (status.ahead > 0 || (status.upstream === null && status.branch !== 'HEAD (detached)')) return 'push';
+    const hasOpen = pullRequest?.state === 'open';
+    if (pullRequest !== undefined && !hasOpen && status.upstream && !trunks.includes(status.branch)) return 'pr';
     return null;
+}
+
+/** The branch's pull request, as `GET /windows/{window}/git/pull-request` gives it (`src/services/github.rs`). */
+export interface PullRequest {
+    number: number;
+    title: string;
+    state: 'open' | 'merged' | 'closed';
+    url: string;
+    isDraft: boolean;
+    base: string;
+    mergeable: 'mergeable' | 'conflicting' | 'unknown';
+    checks: CheckRun[];
+}
+
+export interface CheckRun {
+    name: string;
+    outcome: 'pending' | 'passed' | 'failed' | 'skipped';
+}
+
+/** What the Open a pull request drawer starts from. */
+export interface PullRequestForm {
+    /** gh's default repo, `owner/repo`; null until one is picked from `repos`. */
+    repo: string | null;
+    repos: string[];
+    title: string;
+    base: string | null;
+}
+
+export interface NewPullRequest {
+    title: string;
+    body: string;
+    base: string;
+    draft: boolean;
+}
+
+/** The branch's pull request, open or the last one; null when it never had one. */
+export async function fetchPullRequest(windowId: number): Promise<PullRequest | null> {
+    const answer = await getJson<{ pullRequest: PullRequest | null }>(
+        `/windows/${windowId}/git/pull-request`,
+        'The pull request could not be read',
+    );
+    return answer.pullRequest;
+}
+
+export function fetchPullRequestForm(windowId: number): Promise<PullRequestForm> {
+    return getJson(`/windows/${windowId}/git/pull-request/form`, 'gh could not be read');
+}
+
+/** Makes `repo` gh's default for this folder; answers with the form after. */
+export function chooseRepo(windowId: number, repo: string): Promise<PullRequestForm> {
+    return sendJson('PUT', `/windows/${windowId}/git/pull-request/form`, { repo }, 'The repo could not be saved');
+}
+
+/** Opens the branch's pull request; answers with it. */
+export async function createPullRequest(windowId: number, input: NewPullRequest): Promise<PullRequest | null> {
+    const answer = await sendJson<{ pullRequest: PullRequest | null }>(
+        'POST',
+        `/windows/${windowId}/git/pull-request`,
+        input,
+        'The pull request could not be opened',
+    );
+    return answer.pullRequest;
+}
+
+/** Opens the pull request in the browser. */
+export async function openPullRequest(windowId: number): Promise<void> {
+    await sendJson('POST', `/windows/${windowId}/git/pull-request/opening`, {}, 'The browser did not open');
+}
+
+/** Whether a check is still running, so the pull request is worth reading again soon. */
+export function isChecking(pullRequest: PullRequest | null | undefined): boolean {
+    return pullRequest?.state === 'open' && pullRequest.checks.some((check) => check.outcome === 'pending');
 }
 
 /** Which side of a file a diff shows; an untracked file is all new. */

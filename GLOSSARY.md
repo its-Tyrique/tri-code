@@ -41,7 +41,7 @@ The font for the terminals, set in Settings' Fonts. Empty is the terminal's own 
 _Avoid_: Mono font, terminal font
 
 **Git Window**:
-A Window that takes its Project's checked-out branch from changes to a commit: it shows the branch and its upstream, the staged and unstaged changes, and stages, unstages and commits them, running git in the Project's folder on its Environment, local or over ssh. One per Project: asking for another focuses the one there is. Chosen from design/git.html (variant B).
+A Window that takes its Project's checked-out branch from changes to a commit: it shows the branch and its upstream, the staged and unstaged changes, and stages, unstages and commits them, pulls and pushes, and opens the branch's pull request through gh, running git in the Project's folder on its Environment, local or over ssh. One per Project: asking for another focuses the one there is. Chosen from design/git.html (variant B).
 _Avoid_: Source control panel, VCS view.
 
 **Project Icon**:
