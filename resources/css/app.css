@@ -34,8 +34,8 @@
     --success: #9ece6a;
     --warning: #e0af68;
     --violet: #bb9af7;
-    /* Tokyo Night's aqua green: the Hold Hints' keycaps. */
-    --aqua: #73daca;
+    /* DaFold's Aqua: the Hold Hints' keycaps. */
+    --aqua: #34a7ac;
     --border: #24272f;
     --input: #24272f;
     --ring: var(--primary);
@@ -72,7 +72,8 @@
     --success: #3d7a1c;
     --warning: #9a6400;
     --violet: #7c4dbd;
-    --aqua: #1f7a6d;
+    /* DaFold's Teal, since its Aqua is too pale on white. */
+    --aqua: #137395;
     --border: #d9dce3;
     --input: #d9dce3;
     --scrim: rgb(30 34 44 / 0.35);
