@@ -26,6 +26,36 @@ impl Server {
     }
 }
 
+/// The one console command the desktop binary runs, as `<desktop> migrate --force`: what it runs
+/// on itself at launch. Any other arguments start the app.
+pub const MIGRATE: [&str; 2] = ["migrate", "--force"];
+
+/// Whether this launch is the desktop app migrating its own database.
+pub fn is_migrate_request(arguments: &[String]) -> bool {
+    arguments.len() == MIGRATE.len() && arguments.iter().zip(MIGRATE).all(|(given, wanted)| given == wanted)
+}
+
+/// Brings the database up to date before the app serves from it, so a migration added since the last
+/// launch never meets code that needs its columns. It runs this executable's own `migrate`, as a
+/// deployment runs the compiled binary's.
+pub fn migrate_database() -> Result<(), String> {
+    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+    let output = std::process::Command::new(executable)
+        .args(MIGRATE)
+        .output()
+        .map_err(|error| format!("could not run migrate: {error}"))?;
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    if !output.status.success() {
+        return Err(format!("the database could not be migrated:\n{said}"));
+    }
+    tracing::info!(output = %said.trim(), "migrated the database");
+    Ok(())
+}
+
 pub async fn serve(app_window: AppWindow) -> laravel::Result<Server> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
@@ -135,4 +165,18 @@ pub fn random_token() -> laravel::Result<String> {
     getrandom::fill(&mut bytes).map_err(std::io::Error::from)?;
 
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+#[cfg(test)]
+mod migrate_tests {
+    use super::*;
+
+    #[test]
+    fn only_migrate_force_is_taken_as_a_command() {
+        let arguments = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>();
+        assert!(is_migrate_request(&arguments(&["migrate", "--force"])));
+        assert!(!is_migrate_request(&arguments(&["migrate:fresh", "--force"])));
+        assert!(!is_migrate_request(&arguments(&["migrate"])));
+        assert!(!is_migrate_request(&arguments(&[])));
+    }
 }

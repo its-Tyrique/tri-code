@@ -48,7 +48,7 @@ The package manager is bun (`bun install`, `bun.lock`); a `package-lock.json` do
 What Laravel Boost gives a PHP app, this app gets from the framework's own tools:
 
 - Framework docs for the installed version: the `writing-laravel-rust-apps` skill.
-- Routes: `cargo run -q -- route:list`. Migrations: `cargo run -q -- migrate:status`.
+- Routes: `cargo run -q -- route:list`. Migrations: `cargo run -q -- migrate:status`; the desktop app runs pending ones at launch (it runs itself as `desktop migrate --force`), and `cargo run -q -- migrate` runs them by hand.
 - Database: `sqlite3 storage/app/database.sqlite` (`.schema` for the tables).
 - The running terminal host: `storage/app/terminal-host.json` holds its port; `pgrep -fl terminal-host` finds it.
 
