@@ -21,6 +21,7 @@ pub mod mcp_messages;
 pub mod open_project;
 pub mod page_event_sockets;
 pub mod project_logos;
+pub mod project_worktree_finishes;
 pub mod project_worktree_forms;
 pub mod project_worktree_scans;
 pub mod project_worktrees;

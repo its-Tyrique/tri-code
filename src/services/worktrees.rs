@@ -287,6 +287,38 @@ pub fn setup_line(script: &str, repo: &str, worktree: &str, branch: &str) -> Opt
     ))
 }
 
+/// What `git status` says is uncommitted in a checkout, by path: what finishing it would lose.
+pub async fn uncommitted(environment: &Environment, folder: &str) -> Result<Vec<String>, String> {
+    let output = git::read(
+        environment,
+        folder,
+        &["status", "--porcelain", "--untracked-files=all"],
+        false,
+    )
+    .await?;
+    Ok(output
+        .lines()
+        .filter_map(|line| line.get(3..))
+        .map(|path| path.rsplit(" -> ").next().unwrap_or(path).to_owned())
+        .collect())
+}
+
+/// Removes the checkout at `folder` from `repo`, uncommitted changes and all; a folder already gone
+/// is pruned from git's list instead.
+pub async fn remove(environment: &Environment, repo: &str, folder: &str, is_missing: bool) -> Result<(), String> {
+    if is_missing {
+        return git::git(environment, repo, &["worktree", "prune"], None, 60).await;
+    }
+    git::git(environment, repo, &["worktree", "remove", "--force", folder], None, 120).await
+}
+
+/// Deletes `branch` when it is merged; git refuses an unmerged one, and then it is kept.
+pub async fn delete_if_merged(environment: &Environment, repo: &str, branch: &str) -> bool {
+    git::git(environment, repo, &["branch", "-d", branch], None, 60)
+        .await
+        .is_ok()
+}
+
 /// The folder a new Worktree of `repo` goes to: `<repo>.worktrees/<branch less the prefix>`, any `/`
 /// left in the name made `-`.
 pub fn folder_for(repo: &str, branch: &str, prefix: Option<&str>) -> String {

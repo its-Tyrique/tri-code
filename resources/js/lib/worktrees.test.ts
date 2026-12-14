@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+    finishedMessage,
     fullBranch,
     initialTicks,
     labelOf,
@@ -103,4 +104,10 @@ describe('New worktree', () => {
         expect(sizeLabel(4096)).toBe('4 KB');
         expect(sizeLabel(3 * 1024 * 1024)).toBe('3.0 MB');
     });
+});
+
+test('Finish says whether the branch was deleted or kept', () => {
+    expect(finishedMessage({ branch: 'fix', isBranchDeleted: true })).toBe('Deleted fix: it was merged.');
+    expect(finishedMessage({ branch: 'wip', isBranchDeleted: false })).toBe("Kept wip: it isn't merged yet.");
+    expect(finishedMessage({ branch: null, isBranchDeleted: false })).toBeNull();
 });

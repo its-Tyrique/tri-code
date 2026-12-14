@@ -385,3 +385,131 @@ async fn the_setup_window_runs_the_repos_script_with_its_paths_filled_in(app: Ap
     );
     Ok(())
 }
+
+/// A repo with a Worktree on `branch` made through the app, and that Worktree's row.
+async fn with_worktree(app: &Application, name: &str, branch: &str) -> laravel::Result<(PathBuf, Project)> {
+    let repo = repository(name);
+    let project = project_for(&repo).await?;
+    app.post(format!("/projects/{}/worktrees", project.id))
+        .from("/")
+        .json(json!({ "branch": branch, "isNew": true }))
+        .await
+        .assert_redirect_back_without_errors();
+    let worktree = Project::first_where(Project::parent_id.eq(project.id)).await?.unwrap();
+    Ok((repo, worktree))
+}
+
+#[laravel::test]
+async fn finishing_a_merged_worktree_removes_its_folder_branch_row_and_windows(
+    app: Application,
+) -> laravel::Result<()> {
+    let (repo, worktree) = with_worktree(&app, "finish-merged", "done").await?;
+
+    app.get(format!("/projects/{}/finish", worktree.id))
+        .await
+        .assert_ok()
+        .assert_json_path("branch", "done")
+        .assert_json_path("uncommitted", json!([]))
+        .assert_json_path("isMissing", false);
+    app.post(format!("/projects/{}/finish", worktree.id))
+        .json(json!({}))
+        .await
+        .assert_ok()
+        .assert_json_path("isBranchDeleted", true);
+
+    assert!(!Path::new(&worktree.path).exists());
+    assert_eq!(git(&repo, &["branch", "--list", "done"]).trim(), "");
+    assert!(Project::find(worktree.id).await?.is_none());
+    assert_eq!(
+        Window::query()
+            .filter(Window::project_id.eq(worktree.id))
+            .count()
+            .await?,
+        0
+    );
+    let repo_row = Project::find_or_fail(worktree.parent_id.unwrap()).await?;
+    assert!(
+        repo_row.opened_at.is_some(),
+        "the repo is open after its open Worktree is finished"
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_unmerged_branch_is_kept(app: Application) -> laravel::Result<()> {
+    let (repo, worktree) = with_worktree(&app, "finish-unmerged", "wip").await?;
+    std::fs::write(Path::new(&worktree.path).join("new.txt"), "x").unwrap();
+    git(Path::new(&worktree.path), &["add", "new.txt"]);
+    git(Path::new(&worktree.path), &["commit", "-q", "-m", "Work"]);
+
+    app.post(format!("/projects/{}/finish", worktree.id))
+        .json(json!({}))
+        .await
+        .assert_ok()
+        .assert_json_path("isBranchDeleted", false);
+
+    assert!(!Path::new(&worktree.path).exists());
+    assert_eq!(git(&repo, &["branch", "--list", "wip"]).trim(), "wip");
+    Ok(())
+}
+
+#[laravel::test]
+async fn uncommitted_changes_stop_it_until_they_are_discarded(app: Application) -> laravel::Result<()> {
+    let (_, worktree) = with_worktree(&app, "finish-dirty", "dirty").await?;
+    std::fs::write(Path::new(&worktree.path).join("draft.txt"), "x").unwrap();
+
+    app.get(format!("/projects/{}/finish", worktree.id))
+        .await
+        .assert_json_path("uncommitted", json!(["draft.txt"]));
+    app.post(format!("/projects/{}/finish", worktree.id))
+        .json(json!({}))
+        .await
+        .assert_unprocessable();
+    assert!(
+        Path::new(&worktree.path).join("draft.txt").exists(),
+        "nothing was removed"
+    );
+
+    app.post(format!("/projects/{}/finish", worktree.id))
+        .json(json!({ "discard": true }))
+        .await
+        .assert_ok();
+    assert!(!Path::new(&worktree.path).exists());
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_worktree_whose_folder_is_gone_is_forgotten(app: Application) -> laravel::Result<()> {
+    let (repo, worktree) = with_worktree(&app, "finish-gone", "gone").await?;
+    std::fs::remove_dir_all(&worktree.path).unwrap();
+
+    app.get(format!("/projects/{}/finish", worktree.id))
+        .await
+        .assert_json_path("isMissing", true);
+    app.post(format!("/projects/{}/finish", worktree.id))
+        .json(json!({}))
+        .await
+        .assert_ok();
+
+    assert!(Project::find(worktree.id).await?.is_none());
+    assert_eq!(
+        git(&repo, &["worktree", "list"]).lines().count(),
+        1,
+        "git forgot it too"
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_repo_has_nothing_to_finish(app: Application) -> laravel::Result<()> {
+    let project = project_for(&repository("finish-repo")).await?;
+
+    app.get(format!("/projects/{}/finish", project.id))
+        .await
+        .assert_not_found();
+    app.post(format!("/projects/{}/finish", project.id))
+        .json(json!({}))
+        .await
+        .assert_not_found();
+    Ok(())
+}
