@@ -5,6 +5,7 @@ use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
 use crate::routes;
 use crate::services::agent_listener::AgentListener;
+use crate::services::app_window::AppWindow;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -14,6 +15,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_schema(laravel::db::schema!("database/schema"))
         .with_services(|app| {
             app.instance(AgentListener::none());
+            app.instance(AppWindow::none());
         })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();

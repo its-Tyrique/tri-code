@@ -20,6 +20,15 @@ describe('page events', () => {
         ).toEqual({ type: 'notice', projectId: 3, windowId: 61, from: 'claude', message: 'done' });
     });
 
+    test('a shown Window names its Project', () => {
+        expect(parsePageEvent('{"type":"windowShown","projectId":3,"windowId":61}')).toEqual({
+            type: 'windowShown',
+            projectId: 3,
+            windowId: 61,
+        });
+        expect(parsePageEvent('{"type":"windowShown","projectId":3}')).toBeNull();
+    });
+
     test('a message this page does not understand is no event', () => {
         expect(parsePageEvent('not json')).toBeNull();
         expect(parsePageEvent('[1]')).toBeNull();

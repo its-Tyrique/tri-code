@@ -16,8 +16,16 @@ export interface Notice {
     message: string;
 }
 
+/** The server put a Window in front, such as when the user clicked an agent's notification: its Project
+ *  is now the open one. */
+export interface WindowShown {
+    type: 'windowShown';
+    projectId: number;
+    windowId: number;
+}
+
 /** What the page hears from the server. */
-export type PageEvent = CanvasChanged | Notice;
+export type PageEvent = CanvasChanged | Notice | WindowShown;
 
 /** The event a socket message carries, or null for one this page doesn't understand. */
 export function parsePageEvent(data: unknown): PageEvent | null {
@@ -39,6 +47,9 @@ export function parsePageEvent(data: unknown): PageEvent | null {
         };
     }
     const { projectId, windowId, from, message } = event;
+    if (event.type === 'windowShown' && typeof projectId === 'number' && typeof windowId === 'number') {
+        return { type: 'windowShown', projectId, windowId };
+    }
     if (
         event.type === 'notice' &&
         typeof projectId === 'number' &&

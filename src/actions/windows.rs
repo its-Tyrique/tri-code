@@ -1,8 +1,9 @@
 //! Opening and closing Windows, as the Canvas does for the user and the Agent Tools do for agents.
 
-use laravel::model::create;
+use laravel::model::{create, update};
 
 use crate::models::{Project, Window, WindowKind, WindowOpener};
+use crate::services::page_events::{PageEvent, PageEvents};
 use crate::services::terminals::{self, Terminals};
 
 /// Opens a Window on the Project's active workspace, after its last Window. The user's Window takes
@@ -39,6 +40,32 @@ pub async fn close(window: Window, terminals: &Terminals) -> laravel::Result<()>
     let window_id = window.id;
     window.delete().await?;
     Window::refocus_after_leaving(&windows, window_id).await?;
+
+    Ok(())
+}
+
+/// Puts the Window in front of the user: opens its Project, shows its workspace and focuses it, then
+/// tells open pages to show it. A Window closed since is nothing to show.
+pub async fn show(window_id: u64) -> laravel::Result<()> {
+    let Some(mut window) = Window::find(window_id).await? else {
+        return Ok(());
+    };
+    let mut project = Project::find_or_fail(window.project_id).await?;
+
+    update!(project {
+        opened_at: laravel::now(),
+        workspace: window.workspace,
+    })
+    .await?;
+    update!(window {
+        focused_at: laravel::now()
+    })
+    .await?;
+
+    laravel::resolve::<PageEvents>().await?.tell(PageEvent::WindowShown {
+        project_id: project.id,
+        window_id,
+    });
 
     Ok(())
 }

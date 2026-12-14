@@ -25,6 +25,9 @@ pub enum PageEvent {
         from: String,
         message: String,
     },
+    /// The server put a Window in front, opening its Project when another was open: the page shows
+    /// what the server now holds.
+    WindowShown { project_id: u64, window_id: u64 },
 }
 
 pub struct PageEvents {
