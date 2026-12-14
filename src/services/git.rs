@@ -324,7 +324,7 @@ async fn git(
 /// Runs a script that prints the marker first and gives what came after it. git runs under `sh -c`
 /// because over ssh the remote login shell's rc files may print before git does, and anything
 /// before the marker is theirs. git never asks for a password at a terminal: there is none to type in.
-async fn run(
+pub(crate) async fn run(
     environment: &Environment,
     command: &[&str],
     input: Option<&str>,
@@ -346,7 +346,7 @@ async fn run(
 
 const SCRIPT: &str =
     r#"dir=$1; shift; export GIT_TERMINAL_PROMPT=0; printf '\000tri-code-git\000' && exec git -C "$dir" "$@""#;
-const MARKER: &str = "\0tri-code-git\0";
+pub(crate) const MARKER: &str = "\0tri-code-git\0";
 
 /// Stages `paths`, or every change when there are none: new, changed and deleted files alike.
 pub async fn stage(environment: &Environment, folder: &str, paths: &[String]) -> Result<(), String> {
@@ -431,6 +431,14 @@ pub async fn restore_saved(environment: &Environment, folder: &str, saved: &Save
 const RESTORE: &str = r#"cd "$1" || exit 1
 if [ -z "$3" ]; then exec rm -f -- "$2"; fi
 mkdir -p -- "$(dirname -- "$2")" && git cat-file blob "$3" > "$2""#;
+
+/// The last commit's subject; none on a branch with no commits.
+pub async fn last_subject(environment: &Environment, folder: &str) -> Option<String> {
+    let subject = read(environment, folder, &["log", "-1", "--format=%s"], false)
+        .await
+        .ok()?;
+    Some(subject.trim().to_owned()).filter(|subject| !subject.is_empty())
+}
 
 /// A remote a branch can be pushed to.
 #[derive(Debug, Serialize, PartialEq)]
