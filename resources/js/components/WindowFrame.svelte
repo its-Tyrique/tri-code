@@ -69,7 +69,13 @@
         {#if window.kind === 'git'}
             <GitView windowId={window.id} />
         {:else}
-            <Terminal windowId={window.id} {isFocused} transparent={transparency > 0} {codeFont} />
+            <Terminal
+                windowId={window.id}
+                {isFocused}
+                transparent={transparency > 0}
+                {codeFont}
+                onExit={window.command === 'setup' ? () => closeWindow(window.id) : undefined}
+            />
         {/if}
     </div>
 </section>

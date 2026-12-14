@@ -225,3 +225,163 @@ async fn a_worktree_takes_a_title_and_drops_it_to_follow_its_branch(app: Applica
     assert_eq!(Project::find_or_fail(worktree.id).await?.title, None);
     Ok(())
 }
+
+/// The repo with ignored files: an env file and a data file worth copying, and one in node_modules
+/// that never is.
+fn repository_with_ignored(name: &str) -> PathBuf {
+    let repo = repository(name);
+    std::fs::write(repo.join(".gitignore"), ".env\n*.csv\nnode_modules/\n").unwrap();
+    git(&repo, &["add", ".gitignore"]);
+    git(&repo, &["commit", "-q", "-m", "Ignore"]);
+    std::fs::write(repo.join(".env"), "SECRET=1").unwrap();
+    std::fs::write(repo.join("people.csv"), "a,b").unwrap();
+    std::fs::create_dir_all(repo.join("node_modules/x")).unwrap();
+    std::fs::write(repo.join("node_modules/x/.env"), "no").unwrap();
+    repo
+}
+
+#[laravel::test]
+async fn the_form_offers_the_branches_and_the_ignored_files_worth_copying(app: Application) -> laravel::Result<()> {
+    let repo = repository_with_ignored("form");
+    git(&repo, &["branch", "feature"]);
+    let project = project_for(&repo).await?;
+
+    app.get(format!("/projects/{}/worktree-form", project.id))
+        .await
+        .assert_ok()
+        .assert_json_path("branches", json!(["feature", "main"]))
+        .assert_json_count_at("ignored", 2)
+        .assert_json_path("ignored.0.path", ".env")
+        .assert_json_path("ignored.0.size", 8)
+        .assert_json_path("ignored.1.path", "people.csv")
+        .assert_json_path("copyIgnored", json!([]));
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_new_branch_gets_a_checkout_with_the_ticked_files_and_its_setup_window(
+    app: Application,
+) -> laravel::Result<()> {
+    let repo = repository_with_ignored("create");
+    let project = project_for(&repo).await?;
+
+    app.post(format!("/projects/{}/worktrees", project.id))
+        .from("/")
+        .json(json!({
+            "branch": "waldo/fix-sync",
+            "isNew": true,
+            "branchPrefix": "waldo/",
+            "setup": "bun install",
+            "copyIgnored": [".env"],
+        }))
+        .await
+        .assert_redirect_back_without_errors();
+
+    let folder = sibling(&repo, "fix-sync");
+    assert_eq!(
+        git(Path::new(&folder), &["branch", "--show-current"]).trim(),
+        "waldo/fix-sync"
+    );
+    assert_eq!(std::fs::read_to_string(format!("{folder}/.env")).unwrap(), "SECRET=1");
+    assert!(
+        !Path::new(&format!("{folder}/people.csv")).exists(),
+        "only ticked files are copied"
+    );
+
+    let repo_row = Project::find_or_fail(project.id).await?;
+    assert_eq!(repo_row.branch_prefix.as_deref(), Some("waldo/"));
+    assert_eq!(repo_row.setup.as_deref(), Some("bun install"));
+    assert_eq!(repo_row.copy_ignored.as_deref(), Some(".env"));
+
+    let worktree = Project::first_where(Project::parent_id.eq(project.id)).await?.unwrap();
+    assert_eq!(worktree.path, folder);
+    assert!(worktree.opened_at.is_some(), "the new Worktree is the open Project");
+    let commands: Vec<Option<String>> = Window::query()
+        .filter(Window::project_id.eq(worktree.id))
+        .order_by(Window::position)
+        .get()
+        .await?
+        .into_iter()
+        .map(|window| window.command)
+        .collect();
+    assert_eq!(commands, [Some("shell".to_owned()), Some("setup".to_owned())]);
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_existing_branch_is_checked_out_and_nothing_extra_opens(app: Application) -> laravel::Result<()> {
+    let repo = repository("existing");
+    git(&repo, &["branch", "feature"]);
+    let project = project_for(&repo).await?;
+
+    app.post(format!("/projects/{}/worktrees", project.id))
+        .from("/")
+        .json(json!({ "branch": "feature", "isNew": false }))
+        .await
+        .assert_redirect_back_without_errors();
+
+    assert_eq!(
+        git(Path::new(&sibling(&repo, "feature")), &["branch", "--show-current"]).trim(),
+        "feature"
+    );
+    let worktree = Project::first_where(Project::parent_id.eq(project.id)).await?.unwrap();
+    assert_eq!(
+        Window::query()
+            .filter(Window::project_id.eq(worktree.id))
+            .count()
+            .await?,
+        1
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_branch_git_wont_take_or_that_clashes_is_invalid(app: Application) -> laravel::Result<()> {
+    let repo = repository("invalid");
+    let project = project_for(&repo).await?;
+    let url = format!("/projects/{}/worktrees", project.id);
+
+    app.post(&url)
+        .json(json!({ "branch": "bad..name", "isNew": true }))
+        .await
+        .assert_invalid(&["branch"]);
+    app.post(&url)
+        .json(json!({ "branch": "main", "isNew": true }))
+        .await
+        .assert_invalid(&["branch"]);
+    app.post(&url)
+        .json(json!({ "branch": "nope", "isNew": false }))
+        .await
+        .assert_invalid(&["branch"]);
+    app.post(&url)
+        .json(json!({ "branch": "ok", "isNew": true, "copyIgnored": ["../outside"] }))
+        .await
+        .assert_invalid(&["copyIgnored"]);
+    assert!(!Path::new(&sibling(&repo, "ok")).exists(), "nothing is checked out");
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_setup_window_runs_the_repos_script_with_its_paths_filled_in(app: Application) -> laravel::Result<()> {
+    let repo = repository("setup");
+    let project = project_for(&repo).await?;
+    app.post(format!("/projects/{}/worktrees", project.id))
+        .from("/")
+        .json(json!({ "branch": "fix", "isNew": true, "setup": "cp {repo}/a {worktree}/a" }))
+        .await
+        .assert_redirect_back_without_errors();
+    let setup = Window::first_where(Window::command.eq("setup")).await?.unwrap();
+
+    let shell = app::services::execution::window_shell(&setup).await?;
+
+    let line = shell.args.last().unwrap();
+    assert!(
+        line.starts_with(&format!(
+            "{{ cp {}/a {}/a; }} ||",
+            repo.display(),
+            sibling(&repo, "fix")
+        )),
+        "{line}"
+    );
+    Ok(())
+}

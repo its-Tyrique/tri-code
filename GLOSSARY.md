@@ -44,6 +44,10 @@ _Avoid_: Mono font, terminal font
 A Window that takes its Project's checked-out branch from changes to a commit: it shows the branch and its upstream, the staged and unstaged changes, and stages, unstages and commits them, pulls and pushes, and opens and merges the branch's pull request through gh, running git in the Project's folder on its Environment, local or over ssh. One per Project: asking for another focuses the one there is. Chosen from design/git.html (variant B).
 _Avoid_: Source control panel, VCS view.
 
+**Worktree**:
+A Project that is another checkout of a repo Project, made with `git worktree add` in `<repo>.worktrees/<name>`: listed under its repo in the sidebar, wearing the repo's colour, icon and Backdrop, with Windows and Workspaces of its own. Git decides which exist: a scan adopts the checkouts it finds there and marks a row whose folder is gone *not found*. Labelled by its title (with ◆), else its branch less the repo's **branch prefix**, else its folder. **New worktree** (Alt+Shift+W) makes one: a new branch from HEAD or one the repo has, with ticked ignored files copied in and the repo's **Worktree Setup** script run once in a Window of its own, which closes when the script succeeds.
+_Avoid_: Clone, branch project, workspace (a Workspace is something else).
+
 **Project Icon**:
 The tile a Project is drawn as in the sidebar: a logo file from its folder, or its first letter. **Auto** is tri-code's pick (the first curated logo the folder has); a logo chosen in Appearance › Icon stays until Auto is chosen again.
 _Avoid_: Avatar, logo (for the tile itself), image.

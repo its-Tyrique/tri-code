@@ -16,9 +16,11 @@
         transparent: boolean;
         /** The font the terminal draws in, or null for the default. */
         codeFont: string | null;
+        /** Called when the shell ends; the Terminal says it exited when there is no handler. */
+        onExit?: () => void;
     }
 
-    let { windowId, isFocused, transparent, codeFont }: Props = $props();
+    let { windowId, isFocused, transparent, codeFont, onExit }: Props = $props();
     let host: HTMLDivElement;
     let terminal: XTerm | undefined = $state.raw();
     let webgl: WebglAddon | undefined;
@@ -76,7 +78,9 @@
         };
         // A Window the user closes ends its shell on purpose: nothing is written into it.
         socket.onclose = () => {
-            if (!isClosing(windowId)) xterm.write('\r\n\x1b[2m[process exited]\x1b[0m\r\n');
+            if (isClosing(windowId)) return;
+            if (onExit) onExit();
+            else xterm.write('\r\n\x1b[2m[process exited]\x1b[0m\r\n');
         };
 
         const input = xterm.onData((data) => isOpen() && socket.send(encoder.encode(data)));

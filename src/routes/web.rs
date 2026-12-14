@@ -4,7 +4,7 @@ use crate::http::handlers::{
     agent_registrations, environment_checks, environment_folders, environments, git_commits, git_diffs, git_discards,
     git_fetches, git_operations, git_pull_request_forms, git_pull_request_merges, git_pull_request_openings,
     git_pull_requests, git_pulls, git_pushes, git_remotes, git_staged_files, git_status, open_project, project_logos,
-    project_worktree_scans, projects, settings, windows, workspace,
+    project_worktree_forms, project_worktree_scans, project_worktrees, projects, settings, windows, workspace,
 };
 
 pub fn routes(route: &mut Router) {
@@ -54,6 +54,8 @@ pub fn routes(route: &mut Router) {
     route.get("/projects/{project}/logos", project_logos::index);
     route.get("/projects/{project}/logo", project_logos::show);
     route.post("/projects/{project}/worktree-scans", project_worktree_scans::store);
+    route.get("/projects/{project}/worktree-form", project_worktree_forms::show);
+    route.post("/projects/{project}/worktrees", project_worktrees::store);
     route.patch("/windows/{window}", windows::update);
     route.delete("/windows/{window}", windows::destroy);
 

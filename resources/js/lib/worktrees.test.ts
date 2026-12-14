@@ -1,5 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import { labelOf, lookOf, tileLabel, unprefixed, worktreesOf } from './worktrees';
+import {
+    fullBranch,
+    initialTicks,
+    labelOf,
+    lookOf,
+    sizeLabel,
+    tileLabel,
+    unprefixed,
+    type WorktreeForm,
+    worktreesOf,
+} from './worktrees';
 import type { Project } from '@/types/workspace';
 
 const project = (over: Partial<Project>): Project => ({
@@ -62,4 +72,35 @@ test('a Worktree wears its repo look; a repo its own', () => {
 
 test('the rail tile shows the first letters of the last part', () => {
     expect(tileLabel({ text: 'feat/sync', isNamed: false, tip: '' })).toBe('sy');
+});
+
+describe('New worktree', () => {
+    const form = (copyIgnored: string[]): WorktreeForm => ({
+        branchPrefix: null,
+        setup: null,
+        copyIgnored,
+        ignored: [
+            { path: '.env', size: 10 },
+            { path: 'api/.env.local', size: 10 },
+            { path: 'people.csv', size: 10 },
+        ],
+        branches: [],
+    });
+
+    test('ticks every env file the first time, then what was ticked last time', () => {
+        expect([...initialTicks(form([]))]).toEqual(['.env', 'api/.env.local']);
+        expect([...initialTicks(form(['people.csv', 'gone.db']))]).toEqual(['people.csv']);
+    });
+
+    test('puts the prefix before the name unless it is typed already', () => {
+        expect(fullBranch(' fix-sync ', 'waldo/')).toBe('waldo/fix-sync');
+        expect(fullBranch('waldo/fix', 'waldo/')).toBe('waldo/fix');
+        expect(fullBranch('fix', '')).toBe('fix');
+    });
+
+    test('shows sizes in B, KB and MB', () => {
+        expect(sizeLabel(512)).toBe('512 B');
+        expect(sizeLabel(4096)).toBe('4 KB');
+        expect(sizeLabel(3 * 1024 * 1024)).toBe('3.0 MB');
+    });
 });

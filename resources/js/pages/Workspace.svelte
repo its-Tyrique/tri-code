@@ -1,6 +1,7 @@
 <script lang="ts">
     import Canvas from '@/components/Canvas.svelte';
     import NewWindowMenu from '@/components/NewWindowMenu.svelte';
+    import NewWorktreeDialog from '@/components/NewWorktreeDialog.svelte';
     import OpenProjectDialog from '@/components/OpenProjectDialog.svelte';
     import SettingsDialog from '@/components/SettingsDialog.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
@@ -20,7 +21,7 @@
     import { closeWindow, focusWindow, goToWorkspace, openWindow, sendWindow } from '@/lib/windows';
     import { lookOf } from '@/lib/worktrees';
     import { router } from '@inertiajs/svelte';
-    import type { Command, Environment, Settings, Window } from '@/types/workspace';
+    import type { Command, Environment, Project, Settings, Window } from '@/types/workspace';
 
     interface Props {
         name: string;
@@ -60,6 +61,8 @@
     let sidebarStyle = $derived(surfaceStyle('sidebar', barTransparency, barFrosted));
     let headerStyle = $derived(surfaceStyle('card', barTransparency, barFrosted));
     let isOpenProjectDialogOpen = $state(false);
+    // The repo New worktree makes a Worktree of; null while the dialog is shut.
+    let worktreeRepo = $state<Project | null>(null);
     let isSettingsOpen = $state(false);
     let canvas: ReturnType<typeof Canvas> | undefined = $state();
 
@@ -137,6 +140,8 @@
 
         if (matchesShortcut(event, shortcutFor('openProject'))) {
             isOpenProjectDialogOpen = true;
+        } else if (matchesShortcut(event, shortcutFor('newWorktree'))) {
+            if (look) worktreeRepo = look;
         } else if (matchesShortcut(event, shortcutFor('sidebar'))) {
             toggleSidebar();
         } else if (matchesShortcut(event, shortcutFor('settings'))) {
@@ -176,6 +181,7 @@
         {environments}
         {openProjectId}
         onOpenProject={() => (isOpenProjectDialogOpen = true)}
+        onNewWorktree={(repo: Project) => (worktreeRepo = repo)}
         onOpenSettings={() => (isSettingsOpen = true)}
         style={sidebarStyle}
         collapsed={settings.sidebarCollapsed}
@@ -223,6 +229,9 @@
     </div>
 </div>
 
+{#if worktreeRepo}
+    <NewWorktreeDialog repo={worktreeRepo} onClose={() => (worktreeRepo = null)} />
+{/if}
 {#if isOpenProjectDialogOpen}
     <OpenProjectDialog {environments} onClose={() => (isOpenProjectDialogOpen = false)} />
 {/if}

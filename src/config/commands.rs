@@ -39,6 +39,10 @@ pub const COMMANDS: [Command; 3] = [
 /// The login shell: a Window's Command when none is chosen, or when its own is gone from config.
 pub const SHELL: &Command = &COMMANDS[0];
 
+/// The Command of a new Worktree's setup window: its repo's setup script, run once in the checkout.
+/// Not in the menu; its window closes when the script succeeds.
+pub const SETUP: &str = "setup";
+
 /// The Command with this id, if there is one.
 pub fn find(id: &str) -> Option<&'static Command> {
     COMMANDS.iter().find(|command| command.id == id)
