@@ -44,6 +44,8 @@ pub struct Window {
     /// The conversation of the agent its Terminal runs: claude's, as its hook reports it, or the id pi
     /// was started with. Read it through `resumable_session()`, never straight into a command line.
     pub agent_session: Option<String>,
+    /// The pi session its next launch forks from, once (create_worktree).
+    pub agent_fork: Option<String>,
     /// A workspace's focused Window is the one on it focused last.
     pub focused_at: Option<Timestamp>,
     pub created_at: Timestamp,

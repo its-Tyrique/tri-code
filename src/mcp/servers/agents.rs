@@ -44,7 +44,7 @@ impl AgentServer {
             "protocolVersion": params["protocolVersion"].as_str().unwrap_or("2025-06-18"),
             "capabilities": { "tools": {} },
             "serverInfo": { "name": NAME, "version": env!("CARGO_PKG_VERSION") },
-            "instructions": format!("This terminal is in the tri-code project \"{}\" at {}.", project.name, project.path),
+            "instructions": format!("This terminal is in the tri-code project \"{}\" at {}. When the user asks to create or work in a worktree, call create_worktree here first, not EnterWorktree with a name or git worktree add, then do what its answer says. That keeps the worktree in tri-code's sidebar with the repo's setup, and this window with it.", project.name, project.path),
         }))
     }
 

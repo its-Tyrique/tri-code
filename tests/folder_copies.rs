@@ -37,7 +37,11 @@ fn git(folder: &Path, args: &[&str]) -> String {
         .current_dir(folder)
         .output()
         .unwrap();
-    assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     String::from_utf8(output.stdout).unwrap()
 }
 
@@ -48,7 +52,9 @@ fn read(path: impl AsRef<Path>) -> String {
 /// The suite as a Project, and its Folder Copy on `fix` made through the app.
 async fn copied(app: &Application, name: &str) -> laravel::Result<(PathBuf, Project)> {
     let folder = suite(name);
-    let local = Environment::first_where(Environment::destination.is_null()).await?.unwrap();
+    let local = Environment::first_where(Environment::destination.is_null())
+        .await?
+        .unwrap();
     let project = create!(Project {
         environment: &local,
         name: "suite",
@@ -77,10 +83,16 @@ async fn a_folder_that_isnt_a_repo_is_copied_with_its_repos_checked_out_on_the_b
     assert!(copy.copy);
     assert_eq!(read(path.join("notes.md")), "notes.md");
     assert_eq!(read(path.join(".env")), ".env");
-    assert!(!path.join("node_modules").exists(), "what an install makes again is skipped");
+    assert!(
+        !path.join("node_modules").exists(),
+        "what an install makes again is skipped"
+    );
     for repo in ["api", "web"] {
         assert_eq!(git(&path.join(repo), &["branch", "--show-current"]).trim(), "fix");
-        assert!(path.join(repo).join(".git").is_file(), "{repo} is a git worktree, not a copy");
+        assert!(
+            path.join(repo).join(".git").is_file(),
+            "{repo} is a git worktree, not a copy"
+        );
     }
     assert!(Path::new(&format!("{}.worktrees/.fix.copy.json", folder.display())).exists());
 
@@ -181,6 +193,9 @@ async fn uncommitted_work_in_a_nested_repo_stops_finish_until_discarded(app: App
         .await
         .assert_ok();
     assert!(!Path::new(&copy.path).exists());
-    assert!(!folder.join("api/draft.rs").exists(), "a nested repo's changes don't come back as files");
+    assert!(
+        !folder.join("api/draft.rs").exists(),
+        "a nested repo's changes don't come back as files"
+    );
     Ok(())
 }

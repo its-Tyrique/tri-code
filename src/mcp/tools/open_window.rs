@@ -81,7 +81,7 @@ fn command_named(name: &str) -> Option<&'static commands::Command> {
 }
 
 /// Starts the Window's Terminal at the size a new one gets; the page resizes it when it attaches.
-async fn start_terminal(window: &Window) -> laravel::Result<()> {
+pub(super) async fn start_terminal(window: &Window) -> laravel::Result<()> {
     let key = window.terminal_key().expect("a terminal Window has a Terminal");
     let shell = execution::window_shell(window).await?;
     let terminals = laravel::resolve::<Terminals>().await?;

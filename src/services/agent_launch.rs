@@ -23,6 +23,9 @@ pub async fn command_line(window: &Window, command: &Command, connects: bool) ->
     match command.id {
         "claude" if connects => Ok(claude_line(command.command, window.resumable_session().as_ref())),
         "pi" => {
+            if let Some(from) = window.agent_fork.as_deref().and_then(AgentSession::parse) {
+                return fork_line(window, command.command, &from).await;
+            }
             let session = match window.resumable_session() {
                 Some(session) => session,
                 None => keep_new_session(window).await?,
@@ -77,6 +80,27 @@ pub fn hook_settings() -> String {
         }] }] }
     })
     .to_string()
+}
+
+/// What pi is told first when it restarts in a new Worktree on a fork of its conversation.
+pub const FORK_NOTE: &str = "tri-code restarted you in the new worktree to continue this conversation: your working directory is now that worktree. Carry on with what you were doing there.";
+
+/// pi on a fork of `from` under a new id, told why. Once: the fork is cleared, so the next launch
+/// resumes the new session.
+async fn fork_line(window: &Window, pi: &str, from: &AgentSession) -> laravel::Result<String> {
+    let session = AgentSession::generate();
+    let mut window = window.clone();
+    update!(window {
+        agent_session: Some(session.as_str().to_owned()),
+        agent_fork: None::<String>,
+    })
+    .await?;
+    Ok(format!(
+        "{pi} --fork {} --session-id {} {}",
+        from.as_str(),
+        session.as_str(),
+        crate::services::execution::quote(FORK_NOTE)
+    ))
 }
 
 async fn keep_new_session(window: &Window) -> laravel::Result<AgentSession> {
