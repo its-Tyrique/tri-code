@@ -153,9 +153,17 @@ describe('nextStep', () => {
         const feature = status({ branch: 'feature', upstream: 'origin/feature' });
         expect(nextStep(feature, null)).toBe('pr');
         expect(nextStep(feature, pullRequest({ state: 'merged' }))).toBe('pr');
-        expect(nextStep(feature, pullRequest({}))).toBe(null);
+        expect(nextStep(feature, pullRequest({ checks: [{ name: 't', outcome: 'pending' }] }))).toBe(null);
         expect(nextStep(feature)).toBe(null);
         expect(nextStep(status({}), null)).toBe(null);
+    });
+
+    test('an open pull request ready to merge lights Merge', () => {
+        const feature = status({ branch: 'feature', upstream: 'origin/feature' });
+        expect(nextStep(feature, pullRequest({ checks: [{ name: 't', outcome: 'passed' }] }))).toBe('merge');
+        expect(nextStep(feature, pullRequest({ isDraft: true }))).toBe(null);
+        expect(nextStep(feature, pullRequest({ mergeable: 'conflicting' }))).toBe(null);
+        expect(nextStep(feature, pullRequest({ checks: [{ name: 't', outcome: 'failed' }] }))).toBe(null);
     });
 });
 

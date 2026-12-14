@@ -1,6 +1,8 @@
 use laravel::db::Builder;
 use laravel::model::{BelongsTo, model};
+use laravel::prelude::*;
 use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
 
 use super::{Choice, Environment};
 
@@ -39,10 +41,34 @@ pub struct Project {
     /// Whether the sidebar and bars are transparent too, at the same value.
     #[default]
     pub transparent_bars: bool,
+    /// How the Git Window merges a pull request: the last way used.
+    #[default]
+    pub merge_method: MergeMethod,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     #[belongs_to]
     pub environment: BelongsTo<Environment>,
+}
+
+/// How a pull request is merged, as `gh pr merge` takes it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum MergeMethod {
+    #[default]
+    Merge,
+    Squash,
+    Rebase,
+}
+
+impl MergeMethod {
+    /// gh's flag for it.
+    pub fn flag(self) -> &'static str {
+        match self {
+            Self::Merge => "--merge",
+            Self::Squash => "--squash",
+            Self::Rebase => "--rebase",
+        }
+    }
 }
 
 /// How many workspaces each Project has, numbered from 0.

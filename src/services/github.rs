@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::models::Environment;
+use crate::models::{Environment, MergeMethod};
 use crate::services::git;
 
 /// The branch's pull request, as the Git Window shows it.
@@ -52,10 +52,11 @@ pub struct PullRequestForm {
     pub base: Option<String>,
 }
 
+const FIELDS: &str = "number,title,state,url,isDraft,baseRefName,mergeable,statusCheckRollup";
+
 /// The current branch's pull request, open or the last one; none when it never had one.
 pub async fn view(environment: &Environment, folder: &str) -> Result<Option<PullRequest>, String> {
-    let fields = "number,title,state,url,isDraft,baseRefName,mergeable,statusCheckRollup";
-    match gh(environment, folder, &["pr", "view", "--json", fields], None, 30).await {
+    match gh(environment, folder, &["pr", "view", "--json", FIELDS], None, 30).await {
         Ok(json) => parse_view(&json).map(Some),
         Err(message) if message.contains("no pull requests found") => Ok(None),
         Err(message) => Err(message),
@@ -107,6 +108,39 @@ pub async fn create(
         arguments.push("--draft");
     }
     gh(environment, folder, &arguments, Some(body), 60).await.map(|_| ())
+}
+
+/// Merges the current branch's pull request, deleting the branch after when asked (gh then
+/// switches to the base); answers with the pull request as merged.
+pub async fn merge(
+    environment: &Environment,
+    folder: &str,
+    method: MergeMethod,
+    delete_branch: bool,
+) -> Result<PullRequest, String> {
+    let Some(open) = view(environment, folder)
+        .await?
+        .filter(|pull_request| pull_request.state == "open")
+    else {
+        return Err("This branch has no open pull request.".to_owned());
+    };
+
+    let mut arguments = vec!["pr", "merge", method.flag()];
+    if delete_branch {
+        arguments.push("--delete-branch");
+    }
+    gh(environment, folder, &arguments, None, 120).await?;
+
+    let number = open.number.to_string();
+    let json = gh(
+        environment,
+        folder,
+        &["pr", "view", &number, "--json", FIELDS],
+        None,
+        30,
+    )
+    .await?;
+    parse_view(&json)
 }
 
 async fn default_repo(environment: &Environment, folder: &str) -> Option<String> {

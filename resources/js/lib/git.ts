@@ -145,13 +145,23 @@ const trunks = ['main', 'master'];
  * The step the flow lights next: pull what came in first, then push what is here, then open the
  * pull request. `pullRequest` is undefined until it has been read.
  */
-export function nextStep(status: GitStatus, pullRequest?: PullRequest | null): 'pull' | 'push' | 'pr' | null {
+export function nextStep(status: GitStatus, pullRequest?: PullRequest | null): 'pull' | 'push' | 'pr' | 'merge' | null {
     if (status.operation) return null;
     if (status.behind > 0) return 'pull';
     if (status.ahead > 0 || (status.upstream === null && status.branch !== 'HEAD (detached)')) return 'push';
-    const hasOpen = pullRequest?.state === 'open';
-    if (pullRequest !== undefined && !hasOpen && status.upstream && !trunks.includes(status.branch)) return 'pr';
+    if (pullRequest?.state === 'open') return isReadyToMerge(pullRequest) ? 'merge' : null;
+    if (pullRequest !== undefined && status.upstream && !trunks.includes(status.branch)) return 'pr';
     return null;
+}
+
+/** An open pull request that isn't a draft, has no conflicts, and whose checks all passed or were skipped. */
+export function isReadyToMerge(pullRequest: PullRequest): boolean {
+    return (
+        pullRequest.state === 'open' &&
+        !pullRequest.isDraft &&
+        pullRequest.mergeable !== 'conflicting' &&
+        pullRequest.checks.every((check) => check.outcome === 'passed' || check.outcome === 'skipped')
+    );
 }
 
 /** The branch's pull request, as `GET /windows/{window}/git/pull-request` gives it (`src/services/github.rs`). */
@@ -180,6 +190,14 @@ export interface PullRequestForm {
     base: string | null;
 }
 
+export type MergeMethod = 'merge' | 'squash' | 'rebase';
+
+/** The branch's pull request, and how its Project merged the last one. */
+export interface PullRequestAnswer {
+    pullRequest: PullRequest | null;
+    mergeMethod: MergeMethod;
+}
+
 export interface NewPullRequest {
     title: string;
     body: string;
@@ -187,13 +205,9 @@ export interface NewPullRequest {
     draft: boolean;
 }
 
-/** The branch's pull request, open or the last one; null when it never had one. */
-export async function fetchPullRequest(windowId: number): Promise<PullRequest | null> {
-    const answer = await getJson<{ pullRequest: PullRequest | null }>(
-        `/windows/${windowId}/git/pull-request`,
-        'The pull request could not be read',
-    );
-    return answer.pullRequest;
+/** The branch's pull request, open or the last one (null when it never had one). */
+export function fetchPullRequest(windowId: number): Promise<PullRequestAnswer> {
+    return getJson(`/windows/${windowId}/git/pull-request`, 'The pull request could not be read');
 }
 
 export function fetchPullRequestForm(windowId: number): Promise<PullRequestForm> {
@@ -206,14 +220,16 @@ export function chooseRepo(windowId: number, repo: string): Promise<PullRequestF
 }
 
 /** Opens the branch's pull request; answers with it. */
-export async function createPullRequest(windowId: number, input: NewPullRequest): Promise<PullRequest | null> {
-    const answer = await sendJson<{ pullRequest: PullRequest | null }>(
-        'POST',
-        `/windows/${windowId}/git/pull-request`,
-        input,
-        'The pull request could not be opened',
-    );
-    return answer.pullRequest;
+export function createPullRequest(windowId: number, input: NewPullRequest): Promise<PullRequestAnswer> {
+    return sendJson('POST', `/windows/${windowId}/git/pull-request`, input, 'The pull request could not be opened');
+}
+
+/** Merges the open pull request; the Project remembers `method`. Answers with it merged. */
+export function mergePullRequest(
+    windowId: number,
+    input: { method: MergeMethod; deleteBranch: boolean },
+): Promise<PullRequestAnswer> {
+    return sendJson('POST', `/windows/${windowId}/git/pull-request/merges`, input, 'The merge failed');
 }
 
 /** Opens the pull request in the browser. */

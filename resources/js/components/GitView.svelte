@@ -17,7 +17,9 @@
         isChecking,
         nextStep,
         pull,
+        type MergeMethod,
         type PullRequest,
+        type PullRequestAnswer,
         type PullMode,
         push,
         type Saved,
@@ -35,6 +37,7 @@
         ArrowUp,
         Check,
         ChevronDown,
+        GitMerge,
         GitPullRequest,
         Minus,
         Plus,
@@ -69,6 +72,7 @@
     let working = $state<'pull' | 'push' | null>(null);
     // The branch's pull request: undefined until gh has been asked, null when it has none.
     let pullRequest = $state<PullRequest | null | undefined>(undefined);
+    let mergeMethod = $state<MergeMethod>('merge');
     let isPullRequestOpen = $state(false);
     let pullRequestError = $state<string | null>(null);
 
@@ -158,7 +162,9 @@
         const read = ++pullRequestReads;
         try {
             const next = await fetchPullRequest(windowId);
-            if (read === pullRequestReads) pullRequest = next;
+            if (read !== pullRequestReads) return;
+            pullRequest = next.pullRequest;
+            mergeMethod = next.mergeMethod;
             pullRequestError = null;
         } catch (failure) {
             // No gh, not signed in, or offline: the step says why and stays as it was.
@@ -166,9 +172,21 @@
         }
     }
 
-    function onPullRequestCreated(created: PullRequest | null) {
+    // Creating or merging answers with the pull request after; a merge may delete the branch and
+    // switch to the base, so git is read again too...
+    function onPullRequestAnswer(answer: PullRequestAnswer) {
         pullRequestReads++;
-        pullRequest = created;
+        pullRequest = answer.pullRequest;
+        mergeMethod = answer.mergeMethod;
+        if (answer.pullRequest?.state === 'merged') {
+            isPullRequestOpen = false;
+            void refresh();
+        }
+    }
+
+    function openPullRequestDrawer() {
+        isPushOpen = false;
+        isPullRequestOpen = true;
     }
 
     $effect(() => {
@@ -423,10 +441,7 @@
                         : 'text-muted-foreground hover:bg-accent hover:text-foreground'}"
                     disabled={isDetached || !status.upstream || pullRequest === undefined}
                     title={pullRequestError ?? (pullRequest === undefined ? 'Asking gh…' : undefined)}
-                    onclick={() => {
-                        isPushOpen = false;
-                        isPullRequestOpen = true;
-                    }}
+                    onclick={openPullRequestDrawer}
                 >
                     <GitPullRequest size={12} />
                     {pullRequest?.state === 'open' ? `#${pullRequest.number}` : 'PR'}
@@ -441,6 +456,19 @@
                         ></span>
                     {/if}
                 </button>
+                {#if pullRequest?.state === 'open'}
+                    <span class="text-border">›</span>
+                    <button
+                        type="button"
+                        class="flex items-center gap-1.25 rounded px-2.25 py-0.75 {step === 'merge'
+                            ? 'bg-primary font-semibold text-primary-foreground'
+                            : 'text-muted-foreground hover:bg-accent hover:text-foreground'}"
+                        onclick={openPullRequestDrawer}
+                    >
+                        <GitMerge size={12} />
+                        Merge
+                    </button>
+                {/if}
             </div>
         {/if}
         <button
@@ -569,7 +597,8 @@
                     {windowId}
                     branch={status.branch}
                     {pullRequest}
-                    onCreated={onPullRequestCreated}
+                    {mergeMethod}
+                    onAnswer={onPullRequestAnswer}
                     onClose={() => (isPullRequestOpen = false)}
                 />
             {/if}
