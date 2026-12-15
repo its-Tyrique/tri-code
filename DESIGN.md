@@ -89,7 +89,7 @@ Not yet: uploaded images, the Backdrop Effect, Transparency, and the Gap, which 
 
 ## The project icon
 
-The sidebar draws each Project as a 28px tile on its colour, rounded 7px. Its icon is a logo file from the Project's folder, shown at 20px with 4px around it, or the first letter of its name when there is none. The rail's chip is the same tile.
+The sidebar draws each Project as a 28px tile on its colour, rounded 7px. Its icon is a logo file from the Project's folder, filling the tile edge to edge as on main, or the first letter of its name (13px bold) when there is none. The rail's chip is the same tile.
 
 In the Appearance panel, the **Icon** section comes first: an **Auto** tile (the first curated logo the folder has, such as `logo.svg`, `public/favicon.png` or `src-tauri/icons/icon.png`), then up to 12 logos the folder offers, likely ones first. The chosen one is outlined in `foreground`. A folder with no logos says so.
 

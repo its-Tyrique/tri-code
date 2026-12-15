@@ -14,12 +14,13 @@
 </script>
 
 <span
-    class="grid size-7 shrink-0 place-items-center overflow-hidden rounded-[7px] text-xs font-bold text-background"
+    class="relative grid size-7 shrink-0 place-items-center overflow-hidden rounded-[7px] text-[13px] font-bold text-background"
     style:background={project.color}
     aria-hidden="true"
 >
     {#if failedUrl !== url}
-        <img src={url} alt="" class="size-full object-contain p-1" onerror={() => (failedUrl = url)} />
+        <!-- Pinned to the tile's edges, as main has it: a 100% size in a centred grid cell lands off centre in WebKit. -->
+        <img src={url} alt="" class="absolute inset-0 size-full object-contain" onerror={() => (failedUrl = url)} />
     {:else}
         {project.name.charAt(0).toUpperCase()}
     {/if}
