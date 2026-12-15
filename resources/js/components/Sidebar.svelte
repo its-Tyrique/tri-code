@@ -5,7 +5,8 @@
     import ProjectIcon from '@/components/ProjectIcon.svelte';
     import FinishWorktreeDialog from '@/components/FinishWorktreeDialog.svelte';
     import Shortcut from '@/components/Shortcut.svelte';
-    import { shortcutFor, shortcutLabel } from '@/lib/shortcuts';
+    import { matchesShortcut, shortcutFor, shortcutLabel } from '@/lib/shortcuts';
+    import { stepFrom, stepTo } from '@/lib/projectSteps';
     import RemoveDialog from '@/components/RemoveDialog.svelte';
     import HoldFace from '@/components/HoldFace.svelte';
     import {
@@ -150,6 +151,42 @@
         if (event.key === 'Escape') menu = null;
     }
 
+    // Every Project in the sidebar's order, Worktrees under their repo: what [ and ] step through.
+    let ordered = $derived(
+        environments.flatMap((environment) =>
+            reposOf(environment).flatMap((repo) => [repo, ...worktreesOf(repo, environment.projects)]),
+        ),
+    );
+    let orderedIds = $derived(ordered.map((project) => project.id));
+
+    /** In capture, so a focused Terminal never keeps the keys from the app... */
+    function onStepKeydown(event: KeyboardEvent) {
+        const by = matchesShortcut(event, shortcutFor('projectNext'))
+            ? 1
+            : matchesShortcut(event, shortcutFor('projectPrevious'))
+              ? -1
+              : 0;
+        if (by === 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const id = stepFrom(orderedIds, openProjectId, by);
+        const project = ordered.find((candidate) => candidate.id === id);
+        if (project && project.id !== openProjectId) open(project);
+    }
+
+    /** The key a Project's tile shows during a hold: New worktree on the open repo, a step key either side of it. */
+    function faceKeys(project: Project): string | undefined {
+        if (project.id === openProjectId) return project.parentId === null ? shortcutFor('newWorktree') : undefined;
+        const step = stepTo(orderedIds, openProjectId, project.id);
+        if (step === 'next') return shortcutFor('projectNext');
+        if (step === 'previous') return shortcutFor('projectPrevious');
+        return undefined;
+    }
+
+    // Peek, as main has it: hovering the collapsed rail floats the full list over the Canvas without
+    // moving the Windows; leaving folds it back. Something opened from it holds it open until it closes.
+    let isHovering = $state(false);
+
     // The Project's appearance popover, by id so it reads the Project as the page last sent it.
     let appearing = $state<{ projectId: number; x: number; y: number } | null>(null);
     let appearingProject = $derived(
@@ -222,6 +259,17 @@
         menu = null;
         removing = target;
     }
+
+    let isHeld = $derived(
+        menu !== null ||
+            appearing !== null ||
+            renaming !== null ||
+            removing !== null ||
+            finishing !== null ||
+            isAddingEnvironment,
+    );
+    /** The narrow rail: collapsed, and not peeking. */
+    let isRail = $derived(collapsed && !isHovering && !isHeld);
 </script>
 
 <svelte:window
@@ -229,24 +277,31 @@
     onblur={() => (menu = null)}
     onfocus={() => void scanAll()}
     onkeydown={onWindowKeydown}
+    onkeydowncapture={onStepKeydown}
 />
 
+{#if collapsed && !isRail}
+    <!-- The rail's place, kept while the list floats over the Canvas. -->
+    <div class="w-12 shrink-0 border-r border-border bg-sidebar" {style}></div>
+{/if}
 <aside
-    class="flex shrink-0 flex-col border-r border-border bg-sidebar text-sidebar-foreground {collapsed
+    class="flex shrink-0 flex-col border-r border-border bg-sidebar text-sidebar-foreground {isRail
         ? 'w-12'
-        : 'w-55'}"
+        : 'w-55'} {collapsed && !isRail ? 'fixed inset-y-0 left-0 z-40 shadow-[12px_0_40px_-12px_var(--shadow)]' : ''}"
     {style}
+    onmouseenter={() => (isHovering = collapsed)}
+    onmouseleave={() => (isHovering = false)}
 >
     <div
-        class="flex h-8.5 shrink-0 items-center px-3 text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase {collapsed
+        class="flex h-8.5 shrink-0 items-center px-3 text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase {isRail
             ? 'justify-center px-0'
             : ''}"
     >
-        {#if !collapsed}Projects{/if}
+        {#if !isRail}Projects{/if}
         <button
             class="ml-auto grid size-6 place-items-center rounded text-muted-foreground normal-case hover:bg-accent hover:text-foreground"
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? 'Keep sidebar open' : 'Collapse sidebar'}
+            title={collapsed ? 'Keep sidebar open' : 'Collapse sidebar'}
             aria-expanded={!collapsed}
             onclick={onToggle}
         >
@@ -256,7 +311,7 @@
         </button>
     </div>
 
-    {#if collapsed}
+    {#if isRail}
         <nav class="grow overflow-auto py-1 [scrollbar-width:none]" aria-label="Projects">
             <div class="grid justify-items-center gap-1.5">
                 {#each repos as project (project.id)}
@@ -269,7 +324,7 @@
                         title={project.name}
                         onclick={() => open(project)}
                     >
-                        <ProjectIcon {project} />
+                        <HoldFace keys={faceKeys(project)}><ProjectIcon {project} /></HoldFace>
                     </button>
                     {#each worktreesOf(project, allProjects) as worktree (worktree.id)}
                         {@const label = labelFor(worktree)}
@@ -284,7 +339,7 @@
                             title={label.isMissing ? `${label.text} (not found)` : label.tip}
                             onclick={() => open(worktree)}
                         >
-                            {tileLabel(label)}
+                            <HoldFace keys={faceKeys(worktree)}>{tileLabel(label)}</HoldFace>
                         </button>
                     {/each}
                 {/each}
@@ -395,9 +450,11 @@
                                             oncontextmenu={(event) => showMenu(event, { kind: 'project', project })}
                                         >
                                             {#if label}
-                                                <span class="opacity-60">
-                                                    <ProjectIcon project={lookOf(project, allProjects)} />
-                                                </span>
+                                                <HoldFace keys={faceKeys(project)}>
+                                                    <span class="opacity-60">
+                                                        <ProjectIcon project={lookOf(project, allProjects)} />
+                                                    </span>
+                                                </HoldFace>
                                                 {#if label.isNamed}<span class="-mr-1 text-violet">◆</span>{/if}
                                                 <span
                                                     class="min-w-0 grow truncate"
@@ -409,10 +466,7 @@
                                                     <span class="shrink-0 text-[11px] text-warning">not found</span>
                                                 {/if}
                                             {:else}
-                                                <HoldFace
-                                                    keys={shortcutFor('newWorktree')}
-                                                    when={project.id === openProjectId}
-                                                >
+                                                <HoldFace keys={faceKeys(project)}>
                                                     <ProjectIcon {project} />
                                                 </HoldFace>
                                                 <span class="min-w-0 grow truncate">{project.name}</span>
@@ -484,14 +538,14 @@
         </nav>
     {/if}
 
-    {#if !collapsed}
+    {#if !isRail}
         <div class="grid gap-px border-t border-border p-1.5">
             <button
                 class="flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                title="Open project ({shortcutLabel(shortcutFor('openProject'))})"
                 onclick={onOpenProject}
             >
                 <HoldFace keys={shortcutFor('openProject')}><FolderOpen size={14} /></HoldFace>Open project
-                <span class="ml-auto"><Shortcut keys={shortcutFor('openProject')} /></span>
             </button>
             <button
                 class="flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -501,10 +555,10 @@
             </button>
             <button
                 class="flex h-7 w-full items-center gap-2 rounded-[5px] px-2 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                title="Settings ({shortcutLabel(shortcutFor('settings'))})"
                 onclick={onOpenSettings}
             >
                 <HoldFace keys={shortcutFor('settings')}><Settings size={14} /></HoldFace>Settings
-                <span class="ml-auto"><Shortcut keys={shortcutFor('settings')} /></span>
             </button>
         </div>
     {/if}

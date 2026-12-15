@@ -28,6 +28,9 @@ export const keyTable = {
     palette: { mac: 'Mod+K', other: 'Alt+X' },
     // As VS Code has it: Mod+B on a Mac; elsewhere Alt, since Ctrl+B belongs to the shell.
     sidebar: { mac: 'Mod+B', other: 'Alt+B' },
+    // Main's: the previous or next Project in the sidebar's order.
+    projectPrevious: { mac: 'Mod+[', other: 'Alt+[' },
+    projectNext: { mac: 'Mod+]', other: 'Alt+]' },
     newWindow: { mac: 'Mod+T', other: 'Alt+Enter' },
     // The old app's New shell: the Hotkey Modifier and Enter. Opens the same shell as New Window.
     newShell: { mac: 'Mod+Enter', other: 'Alt+Enter' },

@@ -68,6 +68,10 @@ _Avoid_: Status bar, footer.
 The box `Mod+K` opens (`Alt+X` off a Mac, as on main), near the top of the Canvas: it runs any command by name. Empty, it lists recent picks, then every command by group (New, Window, Go to window, Workspace, Switch project, App); typing fuzzy-matches the titles, then their hints, best first. Built fresh each time it opens, so it offers only what applies now. Main's Go to File comes with an editor window to open files in.
 _Avoid_: Command menu, launcher, search.
 
+**Peek**:
+Hovering the collapsed sidebar floats the full list over the Canvas without moving the Windows; leaving folds it back, unless something opened from it (a menu, a dialog, a rename) is still open. Its toggle then reads Keep sidebar open. As main has it.
+_Avoid_: Flyout, hover menu.
+
 **Tab Strip**:
 The toolbar group after the workspace buttons: the active workspace's Windows in tiling order, the focused one underlined, then `+`. A tab only focuses a Window that exists, bringing back a Minimised one (dimmed and italic); a middle-click closes it. Windows on other workspaces are not listed. As main has it.
 _Avoid_: Tab bar, window list.
@@ -81,7 +85,7 @@ A Window that fills the Canvas alone, with its ▢ or `Mod+F` (`Alt+F` off a Mac
 _Avoid_: Fullscreen, zoomed, mono.
 
 **Hold Hints**:
-While the Hotkey Modifier (⌘ on a Mac, Alt elsewhere) is held alone for 120 ms, a control's icon turns into its key in the same box: the sidebar toggle, Open project, Settings, New worktree (on the open repo's icon and its row action), the workspace numbers, the New Window `+`, and the focused Window's ×. Each Window a focus key lands on carries that key, large. The held modifier is left off the caps. A chord pressed inside the 120 ms runs as always and draws nothing; letting go hides them (`holdHints.ts`, `HoldFace.svelte`), as on main.
+While the Hotkey Modifier (⌘ on a Mac, Alt elsewhere) is held alone for 120 ms, a control's icon turns into its key in the same box: the sidebar toggle, Open project, Settings, New worktree (on the open repo's icon and its row action), the step keys `[` and `]` on the Projects either side of the open one, the workspace numbers, the New Window `+`, and the focused Window's ×. Each Window a focus key lands on carries that key, large. The held modifier is left off the caps. A chord pressed inside the 120 ms runs as always and draws nothing; letting go hides them (`holdHints.ts`, `HoldFace.svelte`), as on main.
 _Avoid_: Cheat sheet, overlay, tooltip.
 
 **Terminal**:
