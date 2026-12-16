@@ -34,6 +34,8 @@ export const keyTable = {
     newWindow: { mac: 'Mod+T', other: 'Alt+Enter' },
     // The old app's New shell: the Hotkey Modifier and Enter. Opens the same shell as New Window.
     newShell: { mac: 'Mod+Enter', other: 'Alt+Enter' },
+    // Main's: a new Editor Window. Alt on a Mac too, since ⌘E is find-with-selection there.
+    newEditor: { mac: 'Alt+E', other: 'Alt+E' },
     closeWindow: { mac: 'Mod+W', other: 'Alt+W' },
     // The old app's – ▢ on a Window's title bar, and Shift+N bringing back the one Minimised last.
     minimizeWindow: { mac: 'Mod+N', other: 'Alt+N' },

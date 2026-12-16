@@ -3,9 +3,9 @@
     import Shortcut from '@/components/Shortcut.svelte';
     import HoldFace from '@/components/HoldFace.svelte';
     import { shortcutFor } from '@/lib/shortcuts';
-    import { openGitWindow, openWindow } from '@/lib/windows';
+    import { openEditorWindow, openGitWindow, openWindow } from '@/lib/windows';
     import type { Command } from '@/types/workspace';
-    import { GitBranch, Plus } from '@lucide/svelte';
+    import { FileCode, GitBranch, Plus } from '@lucide/svelte';
 
     interface Props {
         projectId: number;
@@ -124,6 +124,19 @@
             >
                 <GitBranch size={14} />
                 <span class="grow">Git</span>
+            </button>
+            <button
+                type="button"
+                class="flex items-center gap-2 rounded-[5px] px-2 py-1.25 text-left text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground focus:bg-accent focus:text-foreground focus:outline-none"
+                role="menuitem"
+                onclick={() => {
+                    close({ refocus: false });
+                    openEditorWindow(projectId);
+                }}
+            >
+                <FileCode size={14} />
+                <span class="grow">Editor</span>
+                <Shortcut keys={shortcutFor('newEditor')} />
             </button>
         </div>
     {/if}

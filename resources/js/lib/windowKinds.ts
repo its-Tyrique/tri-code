@@ -19,6 +19,8 @@ function kindTitle(window: Window, commands: Command[]): WindowTitle {
     switch (window.kind) {
         case 'git':
             return { name: 'Git', icon: 'GitBranch' };
+        case 'editor':
+            return { name: 'Editor', icon: 'FileCode' };
         case 'terminal': {
             const command = commands.find((command) => command.id === window.command);
             return command

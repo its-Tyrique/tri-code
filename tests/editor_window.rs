@@ -1,5 +1,7 @@
 //! The Editor Window: a Project's folders and files, on Local and through the stub ssh program.
 
+// Only some of the stub's helpers are needed here.
+#[allow(dead_code)]
 mod support;
 
 use std::path::PathBuf;
@@ -35,7 +37,16 @@ impl Repository {
         std::fs::write(folder.join("README.md"), "# Hello\n").unwrap();
         std::fs::write(folder.join("src/main.rs"), "fn main() {}\n").unwrap();
         git(&["add", "."]);
-        git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "first"]);
+        git(&[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "-m",
+            "first",
+        ]);
         std::fs::write(folder.join("README.md"), "# Hello, again\n").unwrap();
         std::fs::write(folder.join("notes.txt"), "new").unwrap();
         std::fs::write(folder.join("target/out"), "built").unwrap();

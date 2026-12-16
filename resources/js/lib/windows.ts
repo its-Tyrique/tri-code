@@ -28,6 +28,11 @@ export function openGitWindow(projectId: number) {
     router.post(`/projects/${projectId}/windows`, { kind: 'git' }, visit);
 }
 
+/** Opens a new Editor Window on the Project's active workspace, focused. */
+export function openEditorWindow(projectId: number) {
+    router.post(`/projects/${projectId}/windows`, { kind: 'editor' }, visit);
+}
+
 /** Takes the Window off the Canvas; focusing it brings it back. */
 export function minimizeWindow(windowId: number) {
     router.patch(`/windows/${windowId}`, { minimized: true }, visit);
