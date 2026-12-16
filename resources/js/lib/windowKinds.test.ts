@@ -25,7 +25,7 @@ describe('windowTitle', () => {
     });
 
     test('an Editor Window is Editor, with the file icon', () => {
-        const window: Window = { ...base, kind: 'editor', command: null };
+        const window: Window = { ...base, kind: 'editor', command: null, editorState: null };
         expect(windowTitle(window, commands)).toEqual({ name: 'Editor', icon: 'FileCode' });
     });
 

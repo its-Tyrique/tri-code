@@ -1,6 +1,15 @@
 <script lang="ts">
     import { editorExtensions, languageOf } from '@/lib/codemirror';
     import {
+        closeTab,
+        type EditorState as KeptState,
+        keepTab,
+        noTabs,
+        openTab,
+        saveEditorState,
+        type Tabs,
+    } from '@/lib/editorTabs';
+    import {
         type Entry,
         fetchFile,
         fetchFolder,
@@ -13,10 +22,10 @@
     } from '@/lib/files';
     import { fileIcon } from '@/lib/fileIcons';
     import { fontStack, TERMINAL_FONT } from '@/lib/theme';
-    import { Compartment, EditorState } from '@codemirror/state';
+    import { EditorState } from '@codemirror/state';
     import { EditorView } from '@codemirror/view';
-    import { ChevronDown, ChevronRight, ChevronsDownUp, RefreshCw } from '@lucide/svelte';
-    import { onMount } from 'svelte';
+    import { ChevronDown, ChevronRight, ChevronsDownUp, PanelLeft, RefreshCw, X } from '@lucide/svelte';
+    import { onMount, untrack } from 'svelte';
     import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
     interface Props {
@@ -25,9 +34,11 @@
         projectName: string;
         /** The Code font, or null for the default. */
         codeFont: string | null;
+        /** What the Window had open when the page loaded; null for one that never opened a file. */
+        editorState: KeptState | null;
     }
 
-    let { windowId, projectName, codeFont }: Props = $props();
+    let { windowId, projectName, codeFont, editorState }: Props = $props();
 
     /** One row of the tree: an entry, where it is, and how deep. */
     interface Row {
@@ -36,13 +47,24 @@
         entry: Entry;
     }
 
-    // Each listed folder's entries, by path; `''` is the Project's folder. Gone on reload until the
-    // Window remembers its tree.
+    // The page owns these once it has loaded: it is the only one changing them, and it sends each
+    // change back to the server, which hands them over again on the next load.
+    const kept = untrack(() => editorState);
+    let tabs = $state<Tabs>(
+        kept ? { openPaths: kept.openPaths, activePath: kept.activePath, previewPath: kept.previewPath } : noTabs,
+    );
+    const expanded = new SvelteSet<string>(kept?.expandedFolders ?? []);
+    let isTreeShown = $state(true);
+
+    // Each listed folder's entries, by path; `''` is the Project's folder.
     const folders = new SvelteMap<string, Entry[]>();
-    const expanded = new SvelteSet<string>();
     let treeError = $state<string | null>(null);
 
-    let shown = $state<FileContent | null>(null);
+    // Each open file as read, and its editor state, so undo history and the cursor survive a tab switch.
+    const contents = new SvelteMap<string, FileContent>();
+    // Not reactive: CodeMirror owns these, and nothing on the page draws from them.
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
+    const editorStates = new Map<string, EditorState>();
     let fileError = $state<string | null>(null);
     let language = $state('Plain Text');
     let indent = $state('Spaces: 4');
@@ -50,10 +72,12 @@
 
     let editorElement = $state<HTMLDivElement>();
     let view: EditorView | undefined;
-    const languageSlot = new Compartment();
+    // The file the editor shows now, so a tab switch keeps its state under the right path.
+    let inEditor: string | null = null;
 
     const rows = $derived(flatten('', 0));
-    const shownPath = $derived(shown ? splitFilePath(shown.path) : null);
+    const shown = $derived(tabs.activePath === null ? null : (contents.get(tabs.activePath) ?? null));
+    const shownPath = $derived(tabs.activePath === null ? null : splitFilePath(tabs.activePath));
     const hasText = $derived(shown !== null && shown.text !== null);
 
     function flatten(folder: string, depth: number): Row[] {
@@ -92,125 +116,233 @@
         expanded.clear();
     }
 
-    async function open(path: string) {
-        try {
-            const content = await fetchFile(windowId, path);
-            shown = content;
-            fileError = null;
-            show(content);
-        } catch (error) {
-            fileError = (error as Error).message;
+    /** Opens a file from the tree: a single click in the Preview Tab, a double-click kept. */
+    function open(path: string, keep: boolean) {
+        tabs = openTab(tabs, path, keep);
+        // The Preview Tab's file it replaced is no longer open: let it go.
+        for (const read of contents.keys()) {
+            if (!tabs.openPaths.includes(read)) forget(read);
         }
+        show(path);
     }
 
-    // Read-only until the Editor Window can save: a change made here would have nowhere to go.
-    function show(content: FileContent) {
-        if (!view || content.text === null) return;
-        const name = splitFilePath(content.path).name;
-        view.setState(
-            EditorState.create({
-                doc: content.text,
-                extensions: [editorExtensions(true), languageSlot.of([]), trackCursor],
-            }),
-        );
-        cursor = { line: 1, column: 1 };
-        indent = indentOf(content.text);
+    function close(path: string) {
+        forget(path);
+        tabs = closeTab(tabs, path);
+        if (tabs.activePath !== null) show(tabs.activePath);
+    }
+
+    /** Drops what was read for `path`, and its undo history. */
+    function forget(path: string) {
+        if (inEditor === path) inEditor = null;
+        contents.delete(path);
+        editorStates.delete(path);
+    }
+
+    function activate(path: string) {
+        tabs = { ...tabs, activePath: path };
+        show(path);
+    }
+
+    /** Shows `path` in the editor, reading it first if it isn't yet. */
+    async function show(path: string) {
+        if (view && inEditor !== null && inEditor !== path && editorStates.has(inEditor)) {
+            editorStates.set(inEditor, view.state);
+        }
+        inEditor = path;
+        let content = contents.get(path);
+        if (!content) {
+            try {
+                content = await fetchFile(windowId, path);
+                contents.set(path, content);
+                fileError = null;
+            } catch (error) {
+                fileError = (error as Error).message;
+                return;
+            }
+        }
+        if (inEditor !== path || content.text === null || !view) return;
+
+        const name = splitFilePath(path).name;
         const description = languageOf(name);
+        let state = editorStates.get(path);
+        if (!state) {
+            const support = await description?.load();
+            if (inEditor !== path) return;
+            state = EditorState.create({
+                doc: content.text,
+                // Read-only until the Editor Window can save: a change made here would have nowhere to go.
+                extensions: [editorExtensions(true), support ?? [], trackCursor],
+            });
+            editorStates.set(path, state);
+        }
+        view.setState(state);
         language = description?.name ?? 'Plain Text';
-        description?.load().then((support) => {
-            if (shown?.path === content.path) view?.dispatch({ effects: languageSlot.reconfigure(support) });
-        });
+        indent = indentOf(content.text);
+        cursor = cursorOf(state);
+    }
+
+    function cursorOf(state: EditorState) {
+        const head = state.selection.main.head;
+        const line = state.doc.lineAt(head);
+        return { line: line.number, column: head - line.from + 1 };
     }
 
     const trackCursor = EditorView.updateListener.of((update) => {
-        if (!update.selectionSet && !update.docChanged) return;
-        const head = update.state.selection.main.head;
-        const line = update.state.doc.lineAt(head);
-        cursor = { line: line.number, column: head - line.from + 1 };
+        if (update.selectionSet || update.docChanged) cursor = cursorOf(update.state);
+    });
+
+    // Keeps the tabs and the open folders on the server a moment after they change.
+    let saveTimer: ReturnType<typeof setTimeout> | undefined;
+    $effect(() => {
+        const state: KeptState = { ...tabs, openPaths: [...tabs.openPaths], expandedFolders: [...expanded] };
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => saveEditorState(windowId, state).catch(() => {}), 400);
+        return () => clearTimeout(saveTimer);
     });
 
     onMount(() => {
         view = new EditorView({ parent: editorElement });
         list('');
+        for (const folder of expanded) list(folder);
+        if (tabs.activePath !== null) show(tabs.activePath);
         return () => view?.destroy();
     });
 </script>
 
 <div class="flex h-full min-h-0" style:--code-font={fontStack(codeFont, TERMINAL_FONT)}>
-    <aside class="flex w-55 shrink-0 flex-col border-r border-border bg-card">
-        <div
-            class="flex h-7 shrink-0 items-center gap-0.5 pr-1 pl-2.5 text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase"
-        >
-            <span class="grow truncate">{projectName}</span>
-            <button
-                type="button"
-                class="grid size-5.5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-                title="Refresh"
-                aria-label="Refresh"
-                onclick={refresh}
+    {#if isTreeShown}
+        <aside class="flex w-55 shrink-0 flex-col border-r border-border bg-card">
+            <div
+                class="flex h-7 shrink-0 items-center gap-0.5 pr-1 pl-2.5 text-[11px] font-semibold tracking-[.06em] text-muted-foreground uppercase"
             >
-                <RefreshCw size={13} />
-            </button>
-            <button
-                type="button"
-                class="grid size-5.5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-                title="Collapse all"
-                aria-label="Collapse all"
-                onclick={collapseAll}
-            >
-                <ChevronsDownUp size={13} />
-            </button>
-        </div>
-        <div class="min-h-0 grow overflow-auto pb-2" role="tree" aria-label="Files">
-            {#if treeError}
-                <p class="px-3 py-2 text-[12px] text-destructive">{treeError}</p>
-            {/if}
-            {#each rows as row (row.path)}
-                {@const colour = gitColour(row.entry.gitLetter)}
-                {@const isShown = shown?.path === row.path}
+                <span class="grow truncate">{projectName}</span>
                 <button
                     type="button"
-                    role="treeitem"
-                    aria-selected={isShown}
-                    aria-expanded={row.entry.isFolder ? expanded.has(row.path) : undefined}
-                    class={[
-                        'relative flex h-6 w-full items-center gap-1.5 pr-2 text-left text-[12.5px] hover:bg-accent',
-                        isShown &&
-                            'bg-[color-mix(in_srgb,var(--primary)_16%,transparent)] before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary hover:bg-[color-mix(in_srgb,var(--primary)_16%,transparent)]',
-                        row.entry.isIgnored && 'text-muted-foreground',
-                    ]}
-                    style:padding-left="{6 + row.depth * 12}px"
-                    title={row.path}
-                    onclick={() => (row.entry.isFolder ? toggle(row.path) : open(row.path))}
+                    class="grid size-5.5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                    title="Refresh"
+                    aria-label="Refresh"
+                    onclick={refresh}
                 >
-                    <span class="grid w-3 shrink-0 place-items-center text-muted-foreground">
-                        {#if row.entry.isFolder}
-                            {#if expanded.has(row.path)}<ChevronDown size={11} />{:else}<ChevronRight size={11} />{/if}
-                        {/if}
-                    </span>
-                    <span class={['grid size-4 shrink-0 place-items-center', row.entry.isIgnored && 'opacity-50']}>
-                        <!-- eslint-disable-next-line svelte/no-at-html-tags -- the SVG is built in fileIcons.ts from fixed shapes; a name only picks one -->
-                        {@html fileIcon(row.entry.name, row.entry.isFolder, expanded.has(row.path))}
-                    </span>
-                    <span
-                        class={['grow truncate', row.entry.isFolder && 'font-semibold']}
-                        style:color={row.entry.isIgnored ? undefined : colour}
-                    >
-                        {row.entry.name}
-                    </span>
-                    {#if row.entry.gitLetter}
-                        <span class="font-mono text-[10.5px] font-semibold" style:color={colour}>
-                            {row.entry.gitLetter}
-                        </span>
-                    {:else if row.entry.hasChanges}
-                        <span class="text-[10.5px] text-warning">•</span>
-                    {/if}
+                    <RefreshCw size={13} />
                 </button>
-            {/each}
-        </div>
-    </aside>
+                <button
+                    type="button"
+                    class="grid size-5.5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                    title="Collapse all"
+                    aria-label="Collapse all"
+                    onclick={collapseAll}
+                >
+                    <ChevronsDownUp size={13} />
+                </button>
+            </div>
+            <div class="min-h-0 grow overflow-auto pb-2" role="tree" aria-label="Files">
+                {#if treeError}
+                    <p class="px-3 py-2 text-[12px] text-destructive">{treeError}</p>
+                {/if}
+                {#each rows as row (row.path)}
+                    {@const colour = gitColour(row.entry.gitLetter)}
+                    {@const isShown = shown?.path === row.path}
+                    <button
+                        type="button"
+                        role="treeitem"
+                        aria-selected={isShown}
+                        aria-expanded={row.entry.isFolder ? expanded.has(row.path) : undefined}
+                        class={[
+                            'relative flex h-6 w-full items-center gap-1.5 pr-2 text-left text-[12.5px] hover:bg-accent',
+                            isShown &&
+                                'bg-[color-mix(in_srgb,var(--primary)_16%,transparent)] before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary hover:bg-[color-mix(in_srgb,var(--primary)_16%,transparent)]',
+                            row.entry.isIgnored && 'text-muted-foreground',
+                        ]}
+                        style:padding-left="{6 + row.depth * 12}px"
+                        title={row.path}
+                        onclick={() => (row.entry.isFolder ? toggle(row.path) : open(row.path, false))}
+                        ondblclick={() => !row.entry.isFolder && open(row.path, true)}
+                    >
+                        <span class="grid w-3 shrink-0 place-items-center text-muted-foreground">
+                            {#if row.entry.isFolder}
+                                {#if expanded.has(row.path)}<ChevronDown size={11} />{:else}<ChevronRight
+                                        size={11}
+                                    />{/if}
+                            {/if}
+                        </span>
+                        <span class={['grid size-4 shrink-0 place-items-center', row.entry.isIgnored && 'opacity-50']}>
+                            <!-- eslint-disable-next-line svelte/no-at-html-tags -- the SVG is built in fileIcons.ts from fixed shapes; a name only picks one -->
+                            {@html fileIcon(row.entry.name, row.entry.isFolder, expanded.has(row.path))}
+                        </span>
+                        <span
+                            class={['grow truncate', row.entry.isFolder && 'font-semibold']}
+                            style:color={row.entry.isIgnored ? undefined : colour}
+                        >
+                            {row.entry.name}
+                        </span>
+                        {#if row.entry.gitLetter}
+                            <span class="font-mono text-[10.5px] font-semibold" style:color={colour}>
+                                {row.entry.gitLetter}
+                            </span>
+                        {:else if row.entry.hasChanges}
+                            <span class="text-[10.5px] text-warning">•</span>
+                        {/if}
+                    </button>
+                {/each}
+            </div>
+        </aside>
+    {/if}
 
     <section class="flex min-w-0 grow flex-col bg-background">
+        <div class="flex h-7.5 shrink-0 items-stretch border-b border-border bg-card">
+            <button
+                type="button"
+                class="grid w-7.5 shrink-0 place-items-center text-muted-foreground hover:text-foreground"
+                title={isTreeShown ? 'Hide files' : 'Show files'}
+                aria-label={isTreeShown ? 'Hide files' : 'Show files'}
+                aria-pressed={isTreeShown}
+                onclick={() => (isTreeShown = !isTreeShown)}
+            >
+                <PanelLeft size={14} />
+            </button>
+            <div class="flex min-w-0 grow overflow-x-auto" role="tablist" aria-label="Open files">
+                {#each tabs.openPaths as path (path)}
+                    {@const name = splitFilePath(path).name}
+                    {@const isActive = tabs.activePath === path}
+                    <div
+                        class={[
+                            'group relative flex shrink-0 items-center border-r border-border',
+                            isActive
+                                ? 'bg-background text-foreground before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-primary'
+                                : 'text-muted-foreground hover:text-foreground',
+                        ]}
+                    >
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={isActive}
+                            class="flex h-full items-center gap-1.5 pr-1 pl-2.5 text-[12px]"
+                            title={path}
+                            onclick={() => activate(path)}
+                            ondblclick={() => (tabs = keepTab(tabs, path))}
+                            onauxclick={(event) => event.button === 1 && close(path)}
+                        >
+                            <span class="grid size-4 shrink-0 place-items-center">
+                                <!-- eslint-disable-next-line svelte/no-at-html-tags -- the SVG is built in fileIcons.ts from fixed shapes; a name only picks one -->
+                                {@html fileIcon(name, false)}
+                            </span>
+                            <span class={[tabs.previewPath === path && 'italic']}>{name}</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="mr-1 grid size-4.5 place-items-center rounded text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100"
+                            class:opacity-100={isActive}
+                            title="Close {name}"
+                            aria-label="Close {name}"
+                            onclick={() => close(path)}
+                        >
+                            <X size={12} />
+                        </button>
+                    </div>
+                {/each}
+            </div>
+        </div>
         {#if shownPath}
             <div
                 class="flex h-6.5 shrink-0 items-center gap-1 truncate border-b border-border px-3 text-[11.5px] text-muted-foreground"
