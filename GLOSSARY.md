@@ -21,7 +21,7 @@ The area beside the sidebar where a project's Windows are tiled.
 _Avoid_: Layout, desktop, grid
 
 **Window**:
-One tile on the Canvas, with its own Terminal (later also an editor, browser or issues panel). A Project's Windows live on one of its four workspaces, in tiling order: the first is the main Window, the rest stack beside it. The **focused Window** is the one focused last on its workspace, outlined in `primary`; closing it focuses the nearest Window before it, else the first. The **focus keys** (⌘ arrows on a Mac, Alt+H/J/K/L elsewhere; not while typing in a text field) focus the Window beside it that way; with none that way, nothing happens. Closing a Window ends its Terminal.
+One tile on the Canvas: most have their own Terminal; a Git Window or an Editor Window has none (later also a browser or issues panel). A Project's Windows live on one of its four workspaces, in tiling order: the first is the main Window, the rest stack beside it. The **focused Window** is the one focused last on its workspace, outlined in `primary`; closing it focuses the nearest Window before it, else the first. The **focus keys** (⌘ arrows on a Mac, Alt+H/J/K/L elsewhere; not while typing in a text field) focus the Window beside it that way; with none that way, nothing happens. Closing a Window ends its Terminal.
 _Avoid_: Pane, panel, tab
 
 **Settings**:
@@ -44,6 +44,26 @@ _Avoid_: Mono font, terminal font
 A Window that takes its Project's checked-out branch from changes to a commit: it shows the branch and its upstream, the staged and unstaged changes, and stages, unstages and commits them, pulls and pushes, and opens and merges the branch's pull request through gh, running git in the Project's folder on its Environment, local or over ssh. One per Project: asking for another focuses the one there is. Chosen from design/git.html (variant B).
 _Avoid_: Source control panel, VCS view.
 
+**Editor Window**:
+A Window, with no Terminal of its own, for reading and editing its Project's files on its Environment, local or over ssh: the file tree, a tab per open file, the path bar, the editor and a status bar. Markdown can show rendered, and images show as images. A file opens in the Editor Window used last; there may be several. It remembers its open files, not their unsaved edits. Chosen from design/editor.html (variant A).
+_Avoid_: Files window, file viewer, IDE.
+
+**Preview Tab**:
+The Editor Window's italic tab for a file opened with one click or from Go to File; the next file opened that way replaces it. A double-click or an edit keeps it.
+_Avoid_: Temporary tab.
+
+**Stamp**:
+A file's modification time and size when the Editor Window read it. A save carries it, so a file changed since (an agent wrote to it) is not overwritten without asking.
+_Avoid_: Version, etag.
+
+**Go to File**:
+The file half of the Command Palette: it searches the Project's File Index and opens the pick in a Preview Tab.
+_Avoid_: Quick open, file palette, Ctrl+P.
+
+**File Index**:
+A Project's files for Go to File, as paths relative to its folder: the files git tracks or doesn't ignore, or, outside a repo, a walk of the folder. Read each time the Command Palette opens.
+_Avoid_: File list, file cache.
+
 **Worktree**:
 A Project that is another checkout of a repo Project, made with `git worktree add` in `<repo>.worktrees/<name>`: listed under its repo in the sidebar, wearing the repo's colour, icon and Backdrop, with Windows and Workspaces of its own. Git decides which exist: a scan adopts the checkouts it finds there and marks a row whose folder is gone *not found*. Labelled by its title (with ◆), else its branch less the repo's **branch prefix**, else its folder. **New worktree** (Alt+Shift+W) makes one: a new branch from HEAD or one the repo has, with ticked ignored files copied in and the repo's **Worktree Setup** script run once in a Window of its own, which closes when the script succeeds. **Finish** (a Worktree's right-click) removes its checkout and its row and Windows, deletes its branch only when merged, and lists the uncommitted changes it would throw away before it does. An agent makes one with the MCP tool **create_worktree**: the repo's saved prefix, setup and ticks are used, and the agent's Window moves to the new Worktree, which comes on screen only if the agent's Project was. claude is told to change folder itself; a pi is restarted there on a fork of its conversation once its turn ends.
 _Avoid_: Clone, branch project, workspace (a Workspace is something else).
@@ -65,7 +85,7 @@ The footer under the Canvas: the open Project's branch and what has changed in i
 _Avoid_: Status bar, footer.
 
 **Command Palette**:
-The box `Mod+K` opens (`Alt+X` off a Mac, as on main), near the top of the Canvas: it runs any command by name. Empty, it lists recent picks, then every command by group (New, Window, Go to window, Workspace, Switch project, App); typing fuzzy-matches the titles, then their hints, best first. Built fresh each time it opens, so it offers only what applies now. Main's Go to File comes with an editor window to open files in.
+The box `Mod+K` opens (`Alt+X` off a Mac, as on main), near the top of the Canvas: it runs any command by name. Empty, it lists recent picks, then every command by group (New, Window, Go to window, Workspace, Switch project, App); typing fuzzy-matches the titles, then their hints, best first. Built fresh each time it opens, so it offers only what applies now. Go to File is its file half.
 _Avoid_: Command menu, launcher, search.
 
 **Peek**:

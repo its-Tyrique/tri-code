@@ -16,7 +16,7 @@ Requirements live in the folder **Laravel for Rust rewrite**, one requirement pe
   - high: the current milestone's core
   - medium: core work after the milestone
   - low: everything that waits
-  - complete: set when every ticket is Done
+- **Done:** when every ticket is Done, the user converts the requirement to documentation in Divblox (the tools can't). Ask them to.
 - **Status** moves forward only at the end of the step that earns it, with `divblox_set_requirement_fields`:
 
 | Status | Earned when |
@@ -77,7 +77,7 @@ A ticket link is `https://web.divblox.app/#/delivery/<ticket guid>`.
 
 There are no weekly sprints. A milestone is a dated planning task in the **Deliverables** category, with its tickets linked to it. At each session, report points Done against points left for the current milestone, so the user sees whether they're ahead or behind.
 
-Current milestone: **Daily driver**, 2026-12-13 to 2026-12-24. It covers the requirements Agents & MCP server, Git and Worktrees.
+Current milestone: **Parity: Editor & Files**, 2026-12-17 to 2026-12-18. It covers the requirement Editor & Files. Daily driver (Agents & MCP server, Git, Worktrees) finished on 2026-12-16.
 
 ## When a skill says "fetch the relevant ticket"
 
