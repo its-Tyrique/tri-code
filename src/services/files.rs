@@ -34,8 +34,9 @@ pub struct FolderListing {
 pub struct Entry {
     pub name: String,
     pub is_folder: bool,
-    /// Git's letter for a changed file: M, A, D, R, C, or U for one git doesn't track yet.
-    pub git: Option<char>,
+    /// Git's letter for a changed file: M, A, D, R, C, U for one git doesn't track yet, or `!` for a
+    /// conflict a pull stopped on.
+    pub git_letter: Option<char>,
     /// A folder with a changed file somewhere inside it.
     pub has_changes: bool,
     /// Kept out of git by a `.gitignore`.
@@ -100,16 +101,16 @@ pub async fn list(environment: &Environment, root: &str, path: &str) -> Result<F
     let pathspec = if path.is_empty() { "." } else { path.as_str() };
     let result = run(environment, LIST, &[root, pathspec]).await?;
     let output = result.output();
-    let answer = after_marker(&output, LIST_MARKER);
+    let answer = after_marker(&output, MARKER);
 
     match (result.exit_code(), answer) {
         (Some(0), Some(answer)) => {
             let (names, git) = answer.split_once(GIT_MARKER).unwrap_or((answer, ""));
             Ok(listing(&path, names, git))
         }
-        (Some(EXIT_MISSING), _) => Err(FileError::Missing(shown(&path))),
-        (Some(EXIT_WRONG_KIND), _) => Err(FileError::NotAFolder(shown(&path))),
-        (Some(EXIT_UNREADABLE), _) => Err(FileError::Unreadable(shown(&path))),
+        (Some(EXIT_MISSING), _) => Err(FileError::Missing(display_path(&path))),
+        (Some(EXIT_WRONG_KIND), _) => Err(FileError::NotAFolder(display_path(&path))),
+        (Some(EXIT_UNREADABLE), _) => Err(FileError::Unreadable(display_path(&path))),
         _ => Err(FileError::Unreachable(execution::failure_message(
             &result,
             "The folder listing",
@@ -121,12 +122,12 @@ pub async fn list(environment: &Environment, root: &str, path: &str) -> Result<F
 pub async fn read(environment: &Environment, root: &str, path: &str) -> Result<FileContent, FileError> {
     let path = relative_path(path)?;
     if path.is_empty() {
-        return Err(FileError::NotAFile(shown(&path)));
+        return Err(FileError::NotAFile(display_path(&path)));
     }
     let limit = READABLE_LIMIT.to_string();
     let result = run(environment, READ, &[root, &path, &limit]).await?;
     let bytes = result.output_bytes();
-    let marker = LIST_MARKER.as_bytes();
+    let marker = MARKER.as_bytes();
     let body = bytes
         .windows(marker.len())
         .position(|window| window == marker)
@@ -161,7 +162,8 @@ fn after_marker<'a>(output: &'a str, marker: &str) -> Option<&'a str> {
     output.find(marker).map(|start| &output[start + marker.len()..])
 }
 
-fn shown(path: &str) -> String {
+/// A path as an error names it: the Project's folder itself has no path of its own.
+fn display_path(path: &str) -> String {
     if path.is_empty() {
         "The Project's folder".to_owned()
     } else {
@@ -191,7 +193,7 @@ prefix=$(git rev-parse --show-prefix 2>/dev/null) || exit 0
 printf '\000tri-code-git\000%s\000' "$prefix"
 git status --porcelain=v1 -z --ignored=matching --untracked-files=all -- "$2" 2>/dev/null
 exit 0"#;
-const LIST_MARKER: &str = "\0tri-code-files\0";
+const MARKER: &str = "\0tri-code-files\0";
 const GIT_MARKER: &str = "\0tri-code-git\0";
 
 /// Reads a file: `sh -c READ sh <root> <file> <limit>`. After the marker: its size and a NUL, then
@@ -220,7 +222,7 @@ fn listing(path: &str, names: &str, git: &str) -> FolderListing {
         .map(|pair| Entry {
             name: pair[0].to_owned(),
             is_folder: pair[1] == "d",
-            git: None,
+            git_letter: None,
             has_changes: false,
             is_ignored: false,
         })
@@ -269,15 +271,18 @@ fn mark<'a>(entries: &mut [Entry], folder: &str, mut fields: impl Iterator<Item 
         match (code, rest.is_empty()) {
             ("!!", true) => entry.is_ignored = true,
             ("!!", false) => {}
-            (_, true) if !entry.is_folder => entry.git = Some(letter(code)),
+            (_, true) if !entry.is_folder => entry.git_letter = Some(letter(code)),
             _ => entry.has_changes = true,
         }
     }
 }
 
 /// The one letter the tree shows for git's two: the working tree's change, else the index's;
-/// a file git doesn't track is U.
+/// a file git doesn't track is U, and a conflict is `!`, so it never looks like a new file.
 fn letter(code: &str) -> char {
+    if matches!(code, "DD" | "AU" | "UD" | "UA" | "DU" | "AA" | "UU") {
+        return '!';
+    }
     let mut letters = code.chars();
     let (index, tree) = (letters.next().unwrap_or(' '), letters.next().unwrap_or(' '));
     match (index, tree) {
@@ -324,15 +329,15 @@ mod tests {
 
     #[test]
     fn git_letters_dots_and_ignored_names_land_on_the_folders_entries() {
-        let names = "src\0d\0target\0d\0README.md\0f\0new.txt\0f\0old.rs\0f\0";
-        let git =
-            "app/\0 M app/README.md\0?? app/new.txt\0R  app/old.rs\0app/older.rs\0 M app/src/lib.rs\0!! app/target/\0";
+        let names = "src\0d\0target\0d\0README.md\0f\0new.txt\0f\0old.rs\0f\0clash.rs\0f\0";
+        let git = "app/\0 M app/README.md\0?? app/new.txt\0R  app/old.rs\0app/older.rs\0 M app/src/lib.rs\0!! app/target/\0UU app/clash.rs\0";
         let listing = listing("", names, git);
         let entry = |name: &str| listing.entries.iter().find(|entry| entry.name == name).unwrap();
 
-        assert_eq!(entry("README.md").git, Some('M'));
-        assert_eq!(entry("new.txt").git, Some('U'));
-        assert_eq!(entry("old.rs").git, Some('R'));
+        assert_eq!(entry("README.md").git_letter, Some('M'));
+        assert_eq!(entry("new.txt").git_letter, Some('U'));
+        assert_eq!(entry("old.rs").git_letter, Some('R'));
+        assert_eq!(entry("clash.rs").git_letter, Some('!'));
         assert!(entry("src").has_changes);
         assert!(entry("target").is_ignored);
         assert_eq!(
@@ -341,7 +346,7 @@ mod tests {
                 .iter()
                 .map(|entry| entry.name.as_str())
                 .collect::<Vec<_>>(),
-            ["src", "target", "new.txt", "old.rs", "README.md"]
+            ["src", "target", "clash.rs", "new.txt", "old.rs", "README.md"]
         );
     }
 

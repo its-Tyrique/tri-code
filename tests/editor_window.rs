@@ -136,11 +136,11 @@ async fn the_tree_lists_a_folder_folders_first_with_gits_view(app: Application) 
         .assert_json_path("entries.1.name", "target")
         .assert_json_path("entries.1.isIgnored", true)
         .assert_json_path("entries.2.name", ".gitignore")
-        .assert_json_path("entries.2.git", serde_json::Value::Null)
+        .assert_json_path("entries.2.gitLetter", serde_json::Value::Null)
         .assert_json_path("entries.4.name", "notes.txt")
-        .assert_json_path("entries.4.git", "U")
+        .assert_json_path("entries.4.gitLetter", "U")
         .assert_json_path("entries.5.name", "README.md")
-        .assert_json_path("entries.5.git", "M");
+        .assert_json_path("entries.5.gitLetter", "M");
 
     app.get(format!("/windows/{}/folders?path=src", window.id))
         .await
@@ -257,7 +257,7 @@ async fn an_ssh_projects_files_are_listed_and_read_over_ssh(app: Application) ->
         .await
         .assert_ok()
         .assert_json_path("entries.0.name", "src")
-        .assert_json_path("entries.5.git", "M");
+        .assert_json_path("entries.5.gitLetter", "M");
     assert!(last_ssh_call("pi@editor.lan").contains("tri-code-files"));
 
     app.get(format!("/windows/{}/file?path=README.md", window.id))

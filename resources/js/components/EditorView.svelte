@@ -5,16 +5,17 @@
         fetchFile,
         fetchFolder,
         type FileContent,
-        fileChip,
         formatSize,
         gitColour,
+        indentOf,
         joinPath,
         splitFilePath,
     } from '@/lib/files';
+    import { fileIcon } from '@/lib/fileIcons';
     import { fontStack, TERMINAL_FONT } from '@/lib/theme';
     import { Compartment, EditorState } from '@codemirror/state';
     import { EditorView } from '@codemirror/view';
-    import { ChevronDown, ChevronRight, ChevronsDownUp, Folder, RefreshCw } from '@lucide/svelte';
+    import { ChevronDown, ChevronRight, ChevronsDownUp, RefreshCw } from '@lucide/svelte';
     import { onMount } from 'svelte';
     import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
@@ -44,6 +45,7 @@
     let shown = $state<FileContent | null>(null);
     let fileError = $state<string | null>(null);
     let language = $state('Plain Text');
+    let indent = $state('Spaces: 4');
     let cursor = $state({ line: 1, column: 1 });
 
     let editorElement = $state<HTMLDivElement>();
@@ -101,7 +103,7 @@
         }
     }
 
-    // Read-only in this ticket: the file can be read, searched and selected, never changed.
+    // Read-only until the Editor Window can save: a change made here would have nowhere to go.
     function show(content: FileContent) {
         if (!view || content.text === null) return;
         const name = splitFilePath(content.path).name;
@@ -112,6 +114,7 @@
             }),
         );
         cursor = { line: 1, column: 1 };
+        indent = indentOf(content.text);
         const description = languageOf(name);
         language = description?.name ?? 'Plain Text';
         description?.load().then((support) => {
@@ -163,8 +166,7 @@
                 <p class="px-3 py-2 text-[12px] text-destructive">{treeError}</p>
             {/if}
             {#each rows as row (row.path)}
-                {@const chip = fileChip(row.entry.name)}
-                {@const colour = gitColour(row.entry.git)}
+                {@const colour = gitColour(row.entry.gitLetter)}
                 {@const isShown = shown?.path === row.path}
                 <button
                     type="button"
@@ -186,31 +188,20 @@
                             {#if expanded.has(row.path)}<ChevronDown size={11} />{:else}<ChevronRight size={11} />{/if}
                         {/if}
                     </span>
-                    {#if row.entry.isFolder}
-                        <Folder
-                            size={13}
-                            class={['shrink-0 text-muted-foreground', row.entry.isIgnored && 'opacity-50']}
-                        />
-                    {:else}
-                        <span
-                            class={[
-                                'h-3.5 w-4 shrink-0 rounded-[3px] text-center font-mono text-[8.5px] leading-3.5 font-semibold',
-                                row.entry.isIgnored && 'opacity-50',
-                            ]}
-                            style:color={chip.colour}
-                            style:background-color="color-mix(in srgb, {chip.colour} 16%, transparent)"
-                        >
-                            {chip.label}
-                        </span>
-                    {/if}
+                    <span class={['grid size-4 shrink-0 place-items-center', row.entry.isIgnored && 'opacity-50']}>
+                        <!-- eslint-disable-next-line svelte/no-at-html-tags -- the SVG is built in fileIcons.ts from fixed shapes; a name only picks one -->
+                        {@html fileIcon(row.entry.name, row.entry.isFolder, expanded.has(row.path))}
+                    </span>
                     <span
                         class={['grow truncate', row.entry.isFolder && 'font-semibold']}
                         style:color={row.entry.isIgnored ? undefined : colour}
                     >
                         {row.entry.name}
                     </span>
-                    {#if row.entry.git}
-                        <span class="font-mono text-[10.5px] font-semibold" style:color={colour}>{row.entry.git}</span>
+                    {#if row.entry.gitLetter}
+                        <span class="font-mono text-[10.5px] font-semibold" style:color={colour}>
+                            {row.entry.gitLetter}
+                        </span>
                     {:else if row.entry.hasChanges}
                         <span class="text-[10.5px] text-warning">•</span>
                     {/if}
@@ -228,6 +219,13 @@
                     <span>{folder}</span><span class="opacity-60">›</span>
                 {/each}
                 <span class="text-foreground">{shownPath.name}</span>
+            </div>
+        {/if}
+        {#if fileError && hasText}
+            <div
+                class="shrink-0 border-b border-[color-mix(in_srgb,var(--destructive)_35%,transparent)] bg-[color-mix(in_srgb,var(--destructive)_10%,transparent)] px-3 py-1.5 text-[12px] text-destructive"
+            >
+                {fileError}
             </div>
         {/if}
         {#if shown?.isReadOnly && hasText}
@@ -261,6 +259,7 @@
                 class="flex h-5.5 shrink-0 items-center gap-3.5 border-t border-border bg-card px-3 font-mono text-[11px] text-muted-foreground"
             >
                 <span>Ln {cursor.line}, Col {cursor.column}</span>
+                <span>{indent}</span>
                 <span>UTF-8</span>
                 <span class="ml-auto">{language}</span>
             </div>

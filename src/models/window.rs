@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::Project;
+use super::{Environment, Project};
 
 /// What a Window shows (ADR 0002). Only a terminal Window has a Command and a Terminal.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -113,6 +113,13 @@ impl Window {
                 crate::config::commands::find(command).map_or_else(|| command.to_owned(), |found| found.name.to_owned())
             }
         }
+    }
+
+    /// Where the Window's Project lives: its Environment, and its folder there.
+    pub async fn project_folder(&self) -> laravel::Result<(Environment, String)> {
+        let project = Project::find_or_fail(self.project_id).await?;
+        let environment = Environment::find_or_fail(project.environment_id).await?;
+        Ok((environment, project.path))
     }
 
     /// The Windows on one of a Project's workspaces, in tiling order.

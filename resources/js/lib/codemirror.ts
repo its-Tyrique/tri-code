@@ -3,7 +3,7 @@
 // languages, each loaded when a file of its type first opens.
 
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
-import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, toggleComment } from '@codemirror/commands';
 import {
     bracketMatching,
     foldGutter,
@@ -288,7 +288,6 @@ export function editorExtensions(isReadOnly: boolean): Extension {
             ...historyKeymap,
             ...foldKeymap,
             { key: 'Mod-/', run: toggleComment },
-            indentWithTab,
         ]),
         theme,
         EditorState.readOnly.of(isReadOnly),

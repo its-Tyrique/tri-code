@@ -1,6 +1,6 @@
 use laravel::prelude::*;
 
-use crate::models::{Environment, Project, Window, WindowKind};
+use crate::models::{Environment, Window, WindowKind};
 use crate::services::files::{self, FileError, FolderListing};
 
 #[laravel::query]
@@ -23,9 +23,7 @@ pub(super) async fn project_folder(window: &Window) -> laravel::Result<(Environm
     if window.kind != WindowKind::Editor {
         return Err(laravel::abort(404));
     }
-    let project = Project::find_or_fail(window.project_id).await?;
-    let environment = Environment::find_or_fail(project.environment_id).await?;
-    Ok((environment, project.path))
+    window.project_folder().await
 }
 
 /// A path that isn't there is a 404; anything else the files service refused is a 422 saying why.
