@@ -12,6 +12,8 @@ pub enum WindowKind {
     #[default]
     Terminal,
     Git,
+    /// The Editor Window: the Project's files in a tree, and the file shown.
+    Editor,
 }
 
 /// Who opened a Window. An agent may close only Windows an agent opened.
@@ -23,7 +25,7 @@ pub enum WindowOpener {
     Agent,
 }
 
-/// One tile on the Canvas: a Terminal, or the Project's Git Window.
+/// One tile on the Canvas: a Terminal, the Project's Git Window, or an Editor Window.
 #[model]
 #[serde(rename_all = "camelCase")]
 pub struct Window {
@@ -92,7 +94,7 @@ impl Window {
     pub fn terminal_key(&self) -> Option<String> {
         match self.kind {
             WindowKind::Terminal => Some(format!("window-{}", self.id)),
-            WindowKind::Git => None,
+            WindowKind::Git | WindowKind::Editor => None,
         }
     }
 
@@ -105,6 +107,7 @@ impl Window {
 
         match self.kind {
             WindowKind::Git => "Git".to_owned(),
+            WindowKind::Editor => "Editor".to_owned(),
             WindowKind::Terminal => {
                 let command = self.command.as_deref().unwrap_or(crate::config::commands::SHELL.id);
                 crate::config::commands::find(command).map_or_else(|| command.to_owned(), |found| found.name.to_owned())

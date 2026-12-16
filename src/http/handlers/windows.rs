@@ -14,7 +14,8 @@ pub struct StoreWindow {
     /// The id of the Command the Window runs; the login shell without one.
     #[validate(KnownCommand)]
     pub command: Option<String>,
-    /// `git` for the Project's Git Window; a terminal without one. Only kinds the Canvas can draw are taken.
+    /// `git` for the Project's Git Window, `editor` for an Editor Window; a terminal without one. Only kinds
+    /// the Canvas can draw are taken.
     pub kind: Option<WindowKind>,
 }
 
