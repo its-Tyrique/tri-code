@@ -1,11 +1,11 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    agent_registrations, editor_files, editor_folders, environment_checks, environment_folders, environments,
-    git_commits, git_diffs, git_discards, git_fetches, git_operations, git_pull_request_forms, git_pull_request_merges,
-    git_pull_request_openings, git_pull_requests, git_pulls, git_pushes, git_remotes, git_staged_files, git_status,
-    open_project, project_logos, project_worktree_finishes, project_worktree_forms, project_worktree_scans,
-    project_worktrees, projects, settings, windows, workspace,
+    agent_registrations, editor_files, editor_folders, editor_states, environment_checks, environment_folders,
+    environments, git_commits, git_diffs, git_discards, git_fetches, git_operations, git_pull_request_forms,
+    git_pull_request_merges, git_pull_request_openings, git_pull_requests, git_pulls, git_pushes, git_remotes,
+    git_staged_files, git_status, open_project, project_logos, project_worktree_finishes, project_worktree_forms,
+    project_worktree_scans, project_worktrees, projects, settings, windows, workspace,
 };
 
 pub fn routes(route: &mut Router) {
@@ -53,6 +53,7 @@ pub fn routes(route: &mut Router) {
     );
     route.get("/windows/{window}/folders", editor_folders::index);
     route.get("/windows/{window}/file", editor_files::show);
+    route.put("/windows/{window}/editor-state", editor_states::update);
     route.get("/projects/{project}/git", git_status::project);
     route.get("/projects/{project}/logos", project_logos::index);
     route.get("/projects/{project}/logo", project_logos::show);

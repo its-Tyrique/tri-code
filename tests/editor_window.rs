@@ -266,3 +266,69 @@ async fn an_ssh_projects_files_are_listed_and_read_over_ssh(app: Application) ->
         .assert_json_path("text", "# Hello, again\n");
     Ok(())
 }
+
+#[laravel::test]
+async fn an_editor_windows_tabs_and_tree_come_back_with_the_page(app: Application) -> laravel::Result<()> {
+    let window = editor_window(&app, &local().await?, "/code/remembers").await?;
+
+    app.put(format!("/windows/{}/editor-state", window.id))
+        .json(json!({
+            "openPaths": ["src/main.rs", "README.md"],
+            "activePath": "README.md",
+            "previewPath": "README.md",
+            "expandedFolders": ["src", "src/http"],
+        }))
+        .await
+        .assert_ok();
+
+    app.get("/")
+        .await
+        .assert_inertia()
+        .equals("windows.0.editorState.openPaths.0", "src/main.rs")
+        .equals("windows.0.editorState.activePath", "README.md")
+        .equals("windows.0.editorState.previewPath", "README.md")
+        .equals("windows.0.editorState.expandedFolders.1", "src/http");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_kept_state_drops_paths_outside_the_project_and_files_not_open(app: Application) -> laravel::Result<()> {
+    let window = editor_window(&app, &local().await?, "/code/tidy").await?;
+
+    app.put(format!("/windows/{}/editor-state", window.id))
+        .json(json!({
+            "openPaths": ["../secrets", "a.rs", "a.rs", "/etc/passwd"],
+            "activePath": "b.rs",
+            "previewPath": null,
+            "expandedFolders": ["../.."],
+        }))
+        .await
+        .assert_ok();
+
+    let kept = Window::find_or_fail(window.id).await?.editor_state.expect("kept");
+    assert_eq!(kept.open_paths, ["a.rs"]);
+    assert_eq!(kept.active_path, None);
+    assert!(kept.expanded_folders.is_empty());
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_an_editor_window_keeps_editor_state(app: Application) -> laravel::Result<()> {
+    let editor = editor_window(&app, &local().await?, "/code/only-editor").await?;
+    app.post(format!("/projects/{}/windows", editor.project_id))
+        .from("/")
+        .json(json!({ "kind": "git" }))
+        .await
+        .assert_redirect_back_without_errors();
+    let git = Window::query()
+        .filter(Window::kind.eq(WindowKind::Git))
+        .first()
+        .await?
+        .expect("the Git Window");
+
+    app.put(format!("/windows/{}/editor-state", git.id))
+        .json(json!({ "openPaths": [], "activePath": null, "previewPath": null, "expandedFolders": [] }))
+        .await
+        .assert_not_found();
+    Ok(())
+}

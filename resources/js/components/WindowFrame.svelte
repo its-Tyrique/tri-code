@@ -105,7 +105,7 @@
         {#if window.kind === 'git'}
             <GitView windowId={window.id} />
         {:else if window.kind === 'editor'}
-            <EditorView windowId={window.id} {projectName} {codeFont} />
+            <EditorView windowId={window.id} {projectName} {codeFont} editorState={window.editorState} />
         {:else}
             <Terminal
                 windowId={window.id}

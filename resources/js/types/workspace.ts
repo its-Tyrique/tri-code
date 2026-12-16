@@ -1,3 +1,5 @@
+import type { EditorState } from '@/lib/editorTabs';
+
 /** A folder on one Environment, opened in tri-code. */
 export interface Project {
     id: number;
@@ -68,6 +70,8 @@ export interface GitWindow extends WindowBase {
 export interface EditorWindow extends WindowBase {
     kind: 'editor';
     command: null;
+    /** What it had open, kept across restarts; null when it never opened a file. */
+    editorState: EditorState | null;
 }
 
 /** One tile on the Canvas; its kind says what it shows. */

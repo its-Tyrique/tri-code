@@ -1,3 +1,4 @@
+use laravel::db;
 use laravel::model::{BelongsTo, model, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -55,10 +56,59 @@ pub struct Window {
     /// Maximised: fills the Canvas while it is its workspace's focused Window.
     #[default]
     pub is_maximized: bool,
+    /// What an Editor Window has open, kept across restarts. None for other kinds, and for an
+    /// Editor Window that never opened a file.
+    pub editor_state: Option<EditorState>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     #[belongs_to]
     pub project: BelongsTo<Project>,
+}
+
+/// What an Editor Window has open: its tabs, the one shown, its Preview Tab and the tree's open
+/// folders. Paths are relative to the Project's folder; unsaved edits are never kept.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, db::Json)]
+#[serde(rename_all = "camelCase")]
+pub struct EditorState {
+    pub open_paths: Vec<String>,
+    pub active_path: Option<String>,
+    pub preview_path: Option<String>,
+    pub expanded_folders: Vec<String>,
+}
+
+impl EditorState {
+    /// At most this many tabs and open folders are kept, so a runaway page can't grow the row.
+    const LIMIT: usize = 200;
+
+    /// The state as kept: each list capped, duplicates and paths that climb out of the Project
+    /// dropped, and the shown and Preview Tab's files only when they are open.
+    pub fn new(
+        open_paths: Vec<String>,
+        active_path: Option<String>,
+        preview_path: Option<String>,
+        expanded_folders: Vec<String>,
+    ) -> Self {
+        let keep = |paths: Vec<String>| {
+            let mut kept: Vec<String> = Vec::new();
+            for path in paths {
+                let Ok(path) = crate::services::files::relative_path(&path) else {
+                    continue;
+                };
+                if !path.is_empty() && !kept.contains(&path) && kept.len() < Self::LIMIT {
+                    kept.push(path);
+                }
+            }
+            kept
+        };
+        let open_paths = keep(open_paths);
+        let is_open = |path: &Option<String>| path.as_ref().filter(|path| open_paths.contains(path)).cloned();
+        EditorState {
+            active_path: is_open(&active_path),
+            preview_path: is_open(&preview_path),
+            expanded_folders: keep(expanded_folders),
+            open_paths,
+        }
+    }
 }
 
 /// An agent's session id, safe on a command line: what claude and pi use (letters, digits, `-` and
