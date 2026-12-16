@@ -48,8 +48,10 @@ A ticket (`to-tickets`) is a Delivery ticket linked to its requirement. Each one
   The tools apply existing tags but can't create them. If a new tag is needed, raise it as an action item for the user, giving only its name and colour.
 - **Board:** To Do → Doing → Done.
   - Move a ticket to Doing when you start it.
-  - Move it to Done only when every gate is green and the user has checked it in the window.
-  - While a ticket waits on the user, leave it in Doing with a comment saying what it waits on, and tag it Double check, Design choice or Blocked to match.
+  - Move it to Done when every gate is green and you have checked it in the window yourself: launch `bun run desktop`, drive the window with the computer-use tools, and compare it with its design and DESIGN.md. Behaviour a screenshot can't show gets a browser-driven test. Put the screenshots and what you checked on the ticket as a comment.
+  - A visible change keeps the Double check tag after Done. At the end of each milestone, give the user one review page: each Double check ticket's screenshots and what to try. They check them in one sitting; what they reject becomes a Bug ticket.
+  - What you can't judge yourself (how typing feels, ssh with no reachable ssh Environment, taste DESIGN.md doesn't settle) goes in that review, or as Design choice when it blocks.
+  - While a ticket waits on the user, leave it in Doing with a comment saying what it waits on, and tag it Design choice or Blocked to match.
 - **Milestone:** link every ticket to its milestone, a planning task in the Deliverables category (see Milestones).
 
 ## GitHub copies
