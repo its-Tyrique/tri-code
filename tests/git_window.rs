@@ -196,7 +196,7 @@ async fn a_kind_the_canvas_cannot_draw_is_refused(app: Application) -> laravel::
 
     app.post(format!("/projects/{}/windows", project.id))
         .from("/")
-        .json(json!({ "kind": "editor" }))
+        .json(json!({ "kind": "browser" }))
         .await
         .assert_invalid(&["kind"]);
 

@@ -1,8 +1,8 @@
 <script module lang="ts">
-    import { Asterisk, GitBranch, Pi, SquareTerminal } from '@lucide/svelte';
+    import { Asterisk, FileCode, GitBranch, Pi, SquareTerminal } from '@lucide/svelte';
 
     // Explicit, so only these icons are bundled rather than all of lucide.
-    const icons = { Asterisk, GitBranch, Pi, SquareTerminal };
+    const icons = { Asterisk, FileCode, GitBranch, Pi, SquareTerminal };
 </script>
 
 <script lang="ts">

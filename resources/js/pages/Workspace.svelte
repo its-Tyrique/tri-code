@@ -38,6 +38,7 @@
         goToWorkspace,
         maximizeWindow,
         minimizeWindow,
+        openEditorWindow,
         openGitWindow,
         openWindow,
         sendWindow,
@@ -100,6 +101,7 @@
                 add('New', `new-${command.id}`, `New ${command.name}`, () => openWindow(project.id, command.id));
             }
             add('New', 'new-git', 'New Git window', () => openGitWindow(project.id));
+            add('New', 'new-editor', 'New Editor window', () => openEditorWindow(project.id), shortcutFor('newEditor'));
         }
         if (focused) {
             const id = focused.id;
@@ -276,6 +278,8 @@
                 (!isTyping && matchesShortcut(event, shortcutFor('newShell'))))
         ) {
             openWindow(openProject.id);
+        } else if (isOnCanvas && openProject && matchesShortcut(event, shortcutFor('newEditor'))) {
+            openEditorWindow(openProject.id);
         } else if (isOnCanvas && focusedWindowId !== null && matchesShortcut(event, shortcutFor('closeWindow'))) {
             closeWindow(focusedWindowId);
         } else if (isOnCanvas && focusedWindowId !== null && matchesShortcut(event, shortcutFor('minimizeWindow'))) {

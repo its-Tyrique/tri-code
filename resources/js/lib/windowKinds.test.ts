@@ -24,6 +24,11 @@ describe('windowTitle', () => {
         expect(windowTitle(window, commands)).toEqual({ name: 'Claude', icon: 'Asterisk' });
     });
 
+    test('an Editor Window is Editor, with the file icon', () => {
+        const window: Window = { ...base, kind: 'editor', command: null };
+        expect(windowTitle(window, commands)).toEqual({ name: 'Editor', icon: 'FileCode' });
+    });
+
     test('the Git Window is Git, with the branch icon rather than a Command’s', () => {
         const window: Window = { ...base, kind: 'git', command: null };
         expect(windowTitle(window, commands)).toEqual({ name: 'Git', icon: 'GitBranch' });

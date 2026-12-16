@@ -1,5 +1,6 @@
 <script lang="ts">
     import CommandIcon from '@/components/CommandIcon.svelte';
+    import EditorView from '@/components/EditorView.svelte';
     import GitView from '@/components/GitView.svelte';
     import HoldFace from '@/components/HoldFace.svelte';
     import Terminal from '@/components/Terminal.svelte';
@@ -8,7 +9,7 @@
     import { windowTitle } from '@/lib/windowKinds';
     import { closeWindow, focusWindow, maximizeWindow, minimizeWindow } from '@/lib/windows';
     import type { Rect } from '@/lib/tile';
-    import type { Command, Window } from '@/types/workspace';
+    import type { Command, Environment, Window } from '@/types/workspace';
     import { usePage } from '@inertiajs/svelte';
     import { Copy, Minus, Square, X } from '@lucide/svelte';
 
@@ -28,8 +29,13 @@
     let { window, rect, isFocused, isTiling, transparency, frosted, codeFont }: Props = $props();
 
     // The Commands are shared props, so every Window reads them without the Canvas passing them down.
-    const page = usePage<{ commands: Command[] }>();
+    const page = usePage<{ commands: Command[]; environments: Environment[] }>();
     let title = $derived(windowTitle(window, page.props.commands));
+    let projectName = $derived(
+        page.props.environments
+            .flatMap((environment) => environment.projects)
+            .find((project) => project.id === window.projectId)?.name ?? '',
+    );
 
     const control =
         'grid size-5.5 shrink-0 place-items-center rounded text-muted-foreground transition-colors duration-100 hover:bg-accent hover:text-foreground';
@@ -98,6 +104,8 @@
     <div class="min-h-0 grow">
         {#if window.kind === 'git'}
             <GitView windowId={window.id} />
+        {:else if window.kind === 'editor'}
+            <EditorView windowId={window.id} {projectName} {codeFont} />
         {:else}
             <Terminal
                 windowId={window.id}

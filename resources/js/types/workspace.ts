@@ -64,8 +64,14 @@ export interface GitWindow extends WindowBase {
     command: null;
 }
 
+/** An Editor Window: the Project's files in a tree, and the file shown. No Terminal and no Command. */
+export interface EditorWindow extends WindowBase {
+    kind: 'editor';
+    command: null;
+}
+
 /** One tile on the Canvas; its kind says what it shows. */
-export type Window = TerminalWindow | GitWindow;
+export type Window = TerminalWindow | GitWindow | EditorWindow;
 
 /** Where Projects run: Local (no destination), or an ssh destination. */
 export interface Environment {

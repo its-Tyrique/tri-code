@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::Project;
+use super::{Environment, Project};
 
 /// What a Window shows (ADR 0002). Only a terminal Window has a Command and a Terminal.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -12,6 +12,8 @@ pub enum WindowKind {
     #[default]
     Terminal,
     Git,
+    /// The Editor Window: the Project's files in a tree, and the file shown.
+    Editor,
 }
 
 /// Who opened a Window. An agent may close only Windows an agent opened.
@@ -23,7 +25,7 @@ pub enum WindowOpener {
     Agent,
 }
 
-/// One tile on the Canvas: a Terminal, or the Project's Git Window.
+/// One tile on the Canvas: a Terminal, the Project's Git Window, or an Editor Window.
 #[model]
 #[serde(rename_all = "camelCase")]
 pub struct Window {
@@ -92,7 +94,7 @@ impl Window {
     pub fn terminal_key(&self) -> Option<String> {
         match self.kind {
             WindowKind::Terminal => Some(format!("window-{}", self.id)),
-            WindowKind::Git => None,
+            WindowKind::Git | WindowKind::Editor => None,
         }
     }
 
@@ -105,11 +107,19 @@ impl Window {
 
         match self.kind {
             WindowKind::Git => "Git".to_owned(),
+            WindowKind::Editor => "Editor".to_owned(),
             WindowKind::Terminal => {
                 let command = self.command.as_deref().unwrap_or(crate::config::commands::SHELL.id);
                 crate::config::commands::find(command).map_or_else(|| command.to_owned(), |found| found.name.to_owned())
             }
         }
+    }
+
+    /// Where the Window's Project lives: its Environment, and its folder there.
+    pub async fn project_folder(&self) -> laravel::Result<(Environment, String)> {
+        let project = Project::find_or_fail(self.project_id).await?;
+        let environment = Environment::find_or_fail(project.environment_id).await?;
+        Ok((environment, project.path))
     }
 
     /// The Windows on one of a Project's workspaces, in tiling order.
