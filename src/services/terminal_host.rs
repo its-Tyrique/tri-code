@@ -16,7 +16,7 @@ use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
@@ -175,6 +175,9 @@ struct Session {
     input: Sender<Vec<u8>>,
     killer: Box<dyn ChildKiller + Send + Sync>,
     viewer: Option<Viewer>,
+    /// Dropped with the session, once its waiting thread has seen the program exit: how `kill`
+    /// knows this terminal, and not a new one under the same key, has ended.
+    alive: Arc<()>,
 }
 
 /// The connection a terminal's output goes to. Dropping its sender ends that connection.
@@ -413,14 +416,29 @@ fn admitted(given: &str, protocol: u32, token: &str, writer: &mut TcpStream) -> 
     Ok(true)
 }
 
-/// Ends the terminal at `key`; its waiting thread removes it and tells its viewer it exited.
+/// How long `kill` waits for a killed program to exit before answering anyway.
+const KILL_WAIT: Duration = Duration::from_secs(2);
+
+/// Ends the terminal at `key` and answers once it has: its waiting thread removes it and tells its
+/// viewer it exited. Answering at the signal instead left a moment in which a Window was closed but
+/// its terminal still showed as running.
 fn kill(host: &Shared, key: &str) -> bool {
-    match lock(host).sessions.get_mut(key) {
+    let alive = match lock(host).sessions.get_mut(key) {
         Some(session) => {
             let _ = session.killer.kill();
-            true
+            Arc::downgrade(&session.alive)
         }
-        None => false,
+        None => return false,
+    };
+    wait_ended(&alive, KILL_WAIT);
+    true
+}
+
+/// Waits, at most `limit`, for the session `alive` belongs to to be dropped.
+fn wait_ended(alive: &Weak<()>, limit: Duration) {
+    let deadline = Instant::now() + limit;
+    while alive.strong_count() > 0 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -616,6 +634,7 @@ fn spawn(host: &Shared, key: &str, shell: &Shell, cols: u16, rows: u16) -> io::R
         input,
         killer,
         viewer: None,
+        alive: Arc::new(()),
     })
 }
 
