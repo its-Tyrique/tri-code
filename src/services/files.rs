@@ -57,6 +57,14 @@ pub struct FileContent {
     pub is_too_large: bool,
     /// Between `EDITABLE_LIMIT` and `READABLE_LIMIT`: shown, never edited.
     pub is_read_only: bool,
+    /// The file's Stamp when it was read, for a save to carry.
+    pub stamp: String,
+}
+
+/// A file's Stamp after a save.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Saved {
+    pub stamp: String,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq)]
@@ -72,6 +80,13 @@ pub enum FileError {
     NotAFile(String),
     #[error("{0} can't be read.")]
     Unreadable(String),
+    #[error("{0} can't be written.")]
+    Unwritable(String),
+    /// Its Stamp moved since the Editor Window read it: something else wrote to it.
+    #[error("{0} changed on disk.")]
+    Changed(String),
+    #[error("{0} is too large to save.")]
+    TooLarge(String),
     /// The script couldn't run, as over an ssh Environment that can't be reached.
     #[error("{0}")]
     Unreachable(String),
@@ -145,14 +160,65 @@ pub async fn read(environment: &Environment, root: &str, path: &str) -> Result<F
     }
 }
 
+/// Writes `text` over the file at `path` inside the Project's `root`, in place, so the file keeps its
+/// permissions and a link stays a link. With `stamp`, the file is left alone when it changed since
+/// the Editor Window read it; without, it is overwritten whatever happened. Answers its new Stamp.
+pub async fn write(
+    environment: &Environment,
+    root: &str,
+    path: &str,
+    text: &str,
+    stamp: Option<&str>,
+) -> Result<Saved, FileError> {
+    let path = relative_path(path)?;
+    if path.is_empty() {
+        return Err(FileError::NotAFile(display_path(&path)));
+    }
+    if text.len() as u64 > EDITABLE_LIMIT {
+        return Err(FileError::TooLarge(path));
+    }
+    let result = run_with_input(
+        environment,
+        WRITE,
+        &[root, &path, stamp.unwrap_or_default()],
+        Some(text),
+    )
+    .await?;
+    let output = result.output();
+
+    match (result.exit_code(), after_marker(&output, MARKER)) {
+        (Some(0), Some(stamp)) => Ok(Saved {
+            stamp: stamp.trim().to_owned(),
+        }),
+        (Some(EXIT_MISSING), _) => Err(FileError::Missing(path)),
+        (Some(EXIT_WRONG_KIND), _) => Err(FileError::NotAFile(path)),
+        (Some(EXIT_UNREADABLE), _) => Err(FileError::Unwritable(path)),
+        (Some(EXIT_CHANGED), _) => Err(FileError::Changed(path)),
+        _ => Err(FileError::Unreachable(execution::failure_message(
+            &result,
+            "Saving the file",
+        ))),
+    }
+}
+
 async fn run(
     environment: &Environment,
     script: &str,
     arguments: &[&str],
 ) -> Result<laravel::process::ProcessResult, FileError> {
+    run_with_input(environment, script, arguments, None).await
+}
+
+/// Runs `sh -c <script> sh <arguments>`, with `input` on its stdin: over ssh too, never in a shell line.
+async fn run_with_input(
+    environment: &Environment,
+    script: &str,
+    arguments: &[&str],
+    input: Option<&str>,
+) -> Result<laravel::process::ProcessResult, FileError> {
     let mut command = vec!["sh", "-c", script, "sh"];
     command.extend_from_slice(arguments);
-    execution::run(environment, &command, Duration::from_secs(20))
+    execution::run_with_input(environment, &command, input, Duration::from_secs(20))
         .await
         .map_err(|Unreachable(message)| FileError::Unreachable(message))
 }
@@ -196,20 +262,39 @@ exit 0"#;
 const MARKER: &str = "\0tri-code-files\0";
 const GIT_MARKER: &str = "\0tri-code-git\0";
 
-/// Reads a file: `sh -c READ sh <root> <file> <limit>`. After the marker: its size and a NUL, then
+/// Reads a file: `sh -c READ sh <root> <file> <limit>`. After the marker: its Stamp and a NUL, then
 /// its bytes when it is no bigger than the limit.
-const READ: &str = r#"cd -- "$1" 2>/dev/null || exit 3
+///
+/// A Stamp is the file's modification time in seconds and its size, from GNU `stat`, else BSD's.
+/// Seconds are what both give, so a change of the same size within the second of a read goes unseen.
+const READ: &str = r#"stamp() { stat -c '%Y %s' -- "$1" 2>/dev/null || stat -f '%m %z' -- "$1"; }
+cd -- "$1" 2>/dev/null || exit 3
 [ -e "$2" ] || exit 3
 [ -f "$2" ] || exit 4
 [ -r "$2" ] || exit 5
-size=$(wc -c < "$2" | tr -d ' ')
-printf '\000tri-code-files\000%s\000' "$size"
-[ "$size" -le "$3" ] && cat -- "$2"
+stamp=$(stamp "$2") || exit 5
+printf '\000tri-code-files\000%s\000' "$stamp"
+[ "${stamp#* }" -le "$3" ] && cat -- "$2"
+exit 0"#;
+
+/// Saves a file: `sh -c WRITE sh <root> <file> <stamp>`, its text on stdin. An empty stamp
+/// overwrites whatever is there. A refusal still reads stdin to its end, so ssh isn't left writing
+/// into a closed pipe. After the marker: the new Stamp.
+const WRITE: &str = r#"stamp() { stat -c '%Y %s' -- "$1" 2>/dev/null || stat -f '%m %z' -- "$1"; }
+refuse() { cat > /dev/null; exit "$1"; }
+cd -- "$1" 2>/dev/null || refuse 3
+[ -e "$2" ] || refuse 3
+[ -f "$2" ] || refuse 4
+[ -w "$2" ] || refuse 5
+[ -z "$3" ] || [ "$(stamp "$2")" = "$3" ] || refuse 6
+cat > "$2" || exit 5
+printf '\000tri-code-files\000%s' "$(stamp "$2")"
 exit 0"#;
 
 const EXIT_MISSING: i32 = 3;
 const EXIT_WRONG_KIND: i32 = 4;
 const EXIT_UNREADABLE: i32 = 5;
+const EXIT_CHANGED: i32 = 6;
 
 /// The listing from the script's answer: `names` as pairs of name and kind, `git` as the prefix
 /// then `git status -z`'s entries.
@@ -292,13 +377,17 @@ fn letter(code: &str) -> char {
     }
 }
 
-/// The file from the script's answer: its size, a NUL, then its bytes unless it is too large.
+/// The file from the script's answer: its Stamp, a NUL, then its bytes unless it is too large.
 fn content(path: String, body: &[u8]) -> FileContent {
-    let (size, bytes) = match body.iter().position(|&byte| byte == 0) {
+    let (stamp, bytes) = match body.iter().position(|&byte| byte == 0) {
         Some(end) => (&body[..end], &body[end + 1..]),
         None => (body, &[][..]),
     };
-    let size: u64 = String::from_utf8_lossy(size).trim().parse().unwrap_or_default();
+    let stamp = String::from_utf8_lossy(stamp).trim().to_owned();
+    let size: u64 = stamp
+        .split_once(' ')
+        .and_then(|(_, size)| size.parse().ok())
+        .unwrap_or_default();
     let is_too_large = size > READABLE_LIMIT;
     let is_binary = !is_too_large && bytes[..bytes.len().min(BINARY_SNIFF)].contains(&0);
     let text = (!is_too_large && !is_binary).then(|| String::from_utf8_lossy(bytes).into_owned());
@@ -310,6 +399,7 @@ fn content(path: String, body: &[u8]) -> FileContent {
         is_binary,
         is_too_large,
         is_read_only: size > EDITABLE_LIMIT,
+        stamp,
     }
 }
 
@@ -352,16 +442,21 @@ mod tests {
 
     #[test]
     fn a_nul_near_the_start_makes_a_file_binary_and_a_huge_one_is_not_read() {
-        let binary = content("a.png".into(), b"4\0\x89P\0G");
+        let binary = content("a.png".into(), b"1700000000 4\0\x89P\0G");
         assert!(binary.is_binary);
         assert_eq!(binary.text, None);
 
-        let huge = content("big.log".into(), format!("{}\0", READABLE_LIMIT + 1).as_bytes());
+        let huge = content(
+            "big.log".into(),
+            format!("1700000000 {}\0", READABLE_LIMIT + 1).as_bytes(),
+        );
         assert!(huge.is_too_large);
         assert_eq!(huge.text, None);
 
-        let text = content("a.rs".into(), b"7\0fn x() {}");
+        let text = content("a.rs".into(), b"1700000000 10\0fn x() {}");
         assert_eq!(text.text.as_deref(), Some("fn x() {}"));
         assert!(!text.is_read_only);
+        assert_eq!(text.size, 10);
+        assert_eq!(text.stamp, "1700000000 10");
     }
 }

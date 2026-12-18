@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/svelte';
+import { mayCloseWindow } from '@/lib/unsavedFiles';
 import { markClosing, unmarkClosing } from '@/lib/closing';
 
 // The server owns the Canvas: each change is a visit, and the page keeps its Terminals across it.
@@ -43,8 +44,12 @@ export function maximizeWindow(windowId: number, isMaximized: boolean) {
     router.patch(`/windows/${windowId}`, { maximized: isMaximized }, visit);
 }
 
-/** Closes the Window, ending its Terminal. Its Terminal then says nothing: the Window is simply gone. */
-export function closeWindow(windowId: number) {
+/**
+ * Closes the Window, ending its Terminal. Its Terminal then says nothing: the Window is simply gone.
+ * An Editor Window with unsaved files asks about them first, and stays when the user cancels.
+ */
+export async function closeWindow(windowId: number) {
+    if (!(await mayCloseWindow(windowId))) return;
     markClosing(windowId);
     router.delete(`/windows/${windowId}`, {
         ...visit,

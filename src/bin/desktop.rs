@@ -2,8 +2,8 @@ use std::process::ExitCode;
 
 use app::services::app_window::AppWindow;
 use app::services::page_events::PageEvent;
-use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, DragDropEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::{AppHandle, DragDropEvent, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -29,7 +29,11 @@ fn main() -> ExitCode {
 
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
-    let builder = builder.menu(mac_menu);
+    let builder = builder.menu(mac_menu).on_menu_event(|app, event| {
+        if event.id() == QUIT {
+            quit_if_nothing_unsaved(app);
+        }
+    });
 
     builder
         .setup(|app| {
@@ -42,10 +46,18 @@ fn main() -> ExitCode {
                 .title("tri-code")
                 .inner_size(1280.0, 800.0)
                 .build()?;
+            let exit = app.handle().clone();
+            server.quitting.set_exit(move || exit.exit(0));
+            app.manage(QuitGuard {
+                quitting: server.quitting.clone(),
+                page_events: server.page_events.clone(),
+            });
+
             let page_events = server.page_events.clone();
             let scale = window.clone();
-            window.on_window_event(move |event| {
-                if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) = event {
+            let handle = app.handle().clone();
+            window.on_window_event(move |event| match event {
+                WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) => {
                     let at = position.to_logical::<f64>(scale.scale_factor().unwrap_or(1.0));
                     page_events.tell(PageEvent::FilesDropped {
                         x: at.x,
@@ -53,6 +65,9 @@ fn main() -> ExitCode {
                         paths: paths.iter().map(|path| path.to_string_lossy().into_owned()).collect(),
                     });
                 }
+                // Closing tri-code's only window quits it, so unsaved files are asked about first.
+                WindowEvent::CloseRequested { api, .. } if !may_quit(&handle) => api.prevent_close(),
+                _ => {}
             });
 
             Ok(())
@@ -63,6 +78,41 @@ fn main() -> ExitCode {
 }
 
 const WINDOW: &str = "main";
+
+/// The menu's Quit, our own rather than macOS's: that one ends the app at once, with no chance to
+/// ask about unsaved files.
+#[cfg(target_os = "macos")]
+const QUIT: &str = "quit";
+
+/// What deciding a quit needs, kept on the Tauri app for its event handlers.
+struct QuitGuard {
+    quitting: laravel::container::Inject<app::services::quitting::Quitting>,
+    page_events: laravel::container::Inject<app::services::page_events::PageEvents>,
+}
+
+/// Whether tri-code may quit now. With unsaved files in an Editor Window it may not: the page is
+/// asked about them, brought in front to ask, and quits or cancels itself.
+fn may_quit(app: &AppHandle) -> bool {
+    let Some(guard) = app.try_state::<QuitGuard>() else {
+        return true;
+    };
+    if guard.quitting.may_quit(&guard.page_events) {
+        return true;
+    }
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    false
+}
+
+#[cfg(target_os = "macos")]
+fn quit_if_nothing_unsaved(app: &AppHandle) {
+    if may_quit(app) {
+        app.exit(0);
+    }
+}
 
 /// On macOS, agent notices reach the user through Notification Centre while tri-code is in the
 /// background. Elsewhere they stay toasts.
@@ -153,7 +203,13 @@ fn mac_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                 &[
                     &PredefinedMenuItem::about(app, None, None)?,
                     &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::quit(app, None)?,
+                    &MenuItem::with_id(
+                        app,
+                        QUIT,
+                        format!("Quit {}", app.package_info().name),
+                        true,
+                        Some("CmdOrCtrl+Q"),
+                    )?,
                 ],
             )?,
             &Submenu::with_items(

@@ -4,21 +4,31 @@ export function xsrfToken(): string {
     return cookie ? decodeURIComponent(cookie.slice('XSRF-TOKEN='.length)) : '';
 }
 
+/** A request the server refused: its message, and the status to tell refusals apart by. */
+export class HttpError extends Error {
+    constructor(
+        message: string,
+        readonly status: number,
+    ) {
+        super(message);
+    }
+}
+
 /**
- * Sends JSON and reads the JSON answer. A failed request rejects with the message the server gave,
- * or `fallback` and the status when it gave none.
+ * Sends JSON and reads the JSON answer, or nothing for a 204. A failed request rejects with an
+ * `HttpError` carrying the message the server gave, or `fallback` and the status when it gave none.
  */
 export async function sendJson<T>(method: string, url: string, body: unknown, fallback: string): Promise<T> {
     const response = await fetch(url, {
         method,
         headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': xsrfToken() },
-        body: JSON.stringify(body),
+        body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (!response.ok) {
         const answer = await response.json().catch(() => null);
-        throw new Error(answer?.message ?? `${fallback} (${response.status}).`);
+        throw new HttpError(answer?.message ?? `${fallback} (${response.status}).`, response.status);
     }
-    return response.json();
+    return response.status === 204 ? (undefined as T) : response.json();
 }
 
 /** Reads JSON. A failed read rejects with the message the server gave, or `fallback` and the status. */

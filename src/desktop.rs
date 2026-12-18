@@ -20,6 +20,8 @@ pub struct Server {
     token: String,
     /// How the window's own events, such as a file drop, reach the page.
     pub page_events: laravel::container::Inject<crate::services::page_events::PageEvents>,
+    /// Whether the user may quit now, or the page must first ask about unsaved files.
+    pub quitting: laravel::container::Inject<crate::services::quitting::Quitting>,
 }
 
 impl Server {
@@ -94,6 +96,7 @@ pub async fn serve(app_window: AppWindow) -> laravel::Result<Server> {
         .create();
     app.boot().await?;
     let page_events = app.resolve::<crate::services::page_events::PageEvents>().await;
+    let quitting = app.resolve::<crate::services::quitting::Quitting>().await;
 
     let guard = Arc::new(Guard {
         host: address.to_string(),
@@ -115,6 +118,7 @@ pub async fn serve(app_window: AppWindow) -> laravel::Result<Server> {
         address,
         token,
         page_events,
+        quitting,
     })
 }
 

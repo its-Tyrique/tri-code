@@ -1,4 +1,4 @@
-import { getJson } from '@/lib/http';
+import { getJson, HttpError, sendJson } from '@/lib/http';
 
 /** One entry of a folder in the Editor Window's tree. */
 export interface Entry {
@@ -25,6 +25,8 @@ export interface FileContent {
     isBinary: boolean;
     isTooLarge: boolean;
     isReadOnly: boolean;
+    /** Its Stamp when read: a save carries it, so a file changed since isn't overwritten without asking. */
+    stamp: string;
 }
 
 export function fetchFolder(windowId: number, path: string): Promise<FolderListing> {
@@ -33,6 +35,30 @@ export function fetchFolder(windowId: number, path: string): Promise<FolderListi
 
 export function fetchFile(windowId: number, path: string): Promise<FileContent> {
     return getJson(`/windows/${windowId}/file?path=${encodeURIComponent(path)}`, "Couldn't read the file");
+}
+
+/**
+ * Saves `contents` over the file. With its `stamp` the save is refused when the file changed on disk
+ * since it was read (`isChangedOnDisk`); with null it overwrites. Answers the file's new Stamp.
+ */
+export async function saveFile(
+    windowId: number,
+    path: string,
+    contents: string,
+    stamp: string | null,
+): Promise<string> {
+    const saved = await sendJson<{ stamp: string }>(
+        'PUT',
+        `/windows/${windowId}/file`,
+        { path, contents, stamp },
+        "Couldn't save the file",
+    );
+    return saved.stamp;
+}
+
+/** Whether a save was refused because the file changed on disk since it was read. */
+export function isChangedOnDisk(error: unknown): boolean {
+    return error instanceof HttpError && error.status === 409;
 }
 
 /** `child` inside the folder at `folder`, both relative to the Project's folder. */
