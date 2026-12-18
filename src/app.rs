@@ -1,6 +1,8 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
+use laravel::http::middleware::{ConvertEmptyStringsToNull, TrimStrings};
+
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
 use crate::routes;
@@ -29,12 +31,19 @@ pub fn configure() -> ApplicationBuilder {
                 .health("/up");
         })
         .with_middleware(|middleware, _| {
+            // A file's contents saved from the Editor Window are kept to the byte: a trailing newline
+            // trimmed, or an emptied file turned into null, would change the file.
+            middleware.replace(TrimStrings::except([SAVED_CONTENTS]));
+            middleware.replace(ConvertEmptyStringsToNull::except([SAVED_CONTENTS]));
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);
             });
         })
 }
+
+/// The one input field the default middleware leave as sent: an Editor Window save's file contents.
+pub const SAVED_CONTENTS: &str = "contents";
 
 pub fn create() -> Application {
     configure().create()

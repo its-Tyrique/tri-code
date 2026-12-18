@@ -29,6 +29,7 @@ pub mod project_worktree_forms;
 pub mod project_worktree_scans;
 pub mod project_worktrees;
 pub mod projects;
+pub mod quits;
 pub mod settings;
 pub mod terminal_sockets;
 pub mod windows;

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { answerQuit } from '@/lib/unsavedFiles';
     import { untrack } from 'svelte';
     import { holdBlur, holdKeydown, holdKeyup } from '@/lib/hold.svelte';
     import Canvas from '@/components/Canvas.svelte';
@@ -229,6 +230,7 @@
     $effect(() =>
         watchPageEvents((event) => {
             if (event.type === 'notice') showNotice(event);
+            else if (event.type === 'quitRequested') answerQuit();
             else if (event.type === 'windowShown') router.reload();
             else if (event.type === 'filesDropped') {
                 const windowId = typeAt(event.x, event.y, droppedText(event.paths));

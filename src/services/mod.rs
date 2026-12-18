@@ -10,6 +10,7 @@ pub mod git;
 pub mod github;
 pub mod logos;
 pub mod page_events;
+pub mod quitting;
 pub mod terminal_host;
 pub mod terminals;
 pub mod worktrees;

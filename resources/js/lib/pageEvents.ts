@@ -32,8 +32,13 @@ export interface FilesDropped {
     paths: string[];
 }
 
+/** The user quit tri-code with unsaved files in an Editor Window: the page asks about each, then quits or cancels. */
+export interface QuitRequested {
+    type: 'quitRequested';
+}
+
 /** What the page hears from the server. */
-export type PageEvent = CanvasChanged | Notice | WindowShown | FilesDropped;
+export type PageEvent = CanvasChanged | Notice | WindowShown | FilesDropped | QuitRequested;
 
 /** The event a socket message carries, or null for one this page doesn't understand. */
 export function parsePageEvent(data: unknown): PageEvent | null {
@@ -54,6 +59,7 @@ export function parsePageEvent(data: unknown): PageEvent | null {
             ...(typeof event.closing === 'number' ? { closing: event.closing } : {}),
         };
     }
+    if (event.type === 'quitRequested') return { type: 'quitRequested' };
     const { projectId, windowId, from, message, x, y, paths } = event;
     if (
         event.type === 'filesDropped' &&

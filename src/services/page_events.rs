@@ -31,6 +31,9 @@ pub enum PageEvent {
     /// Files were dropped on tri-code's window at `x`, `y` (CSS pixels from its top left): a
     /// Terminal there types their paths, as in other terminals. Only the desktop binary hears drops.
     FilesDropped { x: f64, y: f64, paths: Vec<String> },
+    /// The user quit tri-code with unsaved files in an Editor Window: the page asks about each,
+    /// then quits or cancels (`Quitting`).
+    QuitRequested,
 }
 
 pub struct PageEvents {

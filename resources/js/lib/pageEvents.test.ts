@@ -20,6 +20,10 @@ describe('page events', () => {
         ).toEqual({ type: 'notice', projectId: 3, windowId: 61, from: 'claude', message: 'done' });
     });
 
+    test('a quit with unsaved files asks the page', () => {
+        expect(parsePageEvent('{"type":"quitRequested"}')).toEqual({ type: 'quitRequested' });
+    });
+
     test('a shown Window names its Project', () => {
         expect(parsePageEvent('{"type":"windowShown","projectId":3,"windowId":61}')).toEqual({
             type: 'windowShown',

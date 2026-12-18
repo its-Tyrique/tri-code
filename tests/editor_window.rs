@@ -332,3 +332,109 @@ async fn only_an_editor_window_keeps_editor_state(app: Application) -> laravel::
         .assert_not_found();
     Ok(())
 }
+
+/// The Stamp the Editor Window got when it read `path`.
+async fn stamp_of(app: &Application, window: &Window, path: &str) -> String {
+    let read = app.get(format!("/windows/{}/file?path={path}", window.id)).await;
+    read.assert_ok();
+    read.json()["stamp"].as_str().expect("a stamp").to_owned()
+}
+
+#[laravel::test]
+async fn a_save_writes_the_file_and_answers_its_new_stamp(app: Application) -> laravel::Result<()> {
+    let repository = Repository::new("save");
+    let window = editor_window(&app, &local().await?, &repository.path()).await?;
+    let stamp = stamp_of(&app, &window, "src/main.rs").await;
+
+    let saved = app
+        .put(format!("/windows/{}/file", window.id))
+        .json(json!({ "path": "src/main.rs", "contents": "fn main() { run(); }\n", "stamp": stamp }))
+        .await;
+
+    saved.assert_ok();
+    assert_eq!(
+        std::fs::read_to_string(repository.0.join("src/main.rs")).unwrap(),
+        "fn main() { run(); }\n"
+    );
+    assert_eq!(saved.json()["stamp"], stamp_of(&app, &window, "src/main.rs").await);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_save_over_a_file_changed_on_disk_is_refused_until_overwritten(app: Application) -> laravel::Result<()> {
+    let repository = Repository::new("stale");
+    let window = editor_window(&app, &local().await?, &repository.path()).await?;
+    let stamp = stamp_of(&app, &window, "README.md").await;
+    // An agent writes to it after the Editor Window read it.
+    std::fs::write(repository.0.join("README.md"), "# Written by an agent, longer\n").unwrap();
+
+    app.put(format!("/windows/{}/file", window.id))
+        .json(json!({ "path": "README.md", "contents": "# Mine\n", "stamp": stamp }))
+        .await
+        .assert_status(409);
+    assert_eq!(
+        std::fs::read_to_string(repository.0.join("README.md")).unwrap(),
+        "# Written by an agent, longer\n",
+        "the agent's version is left alone"
+    );
+
+    app.put(format!("/windows/{}/file", window.id))
+        .json(json!({ "path": "README.md", "contents": "# Mine\n", "stamp": null }))
+        .await
+        .assert_ok();
+    assert_eq!(
+        std::fs::read_to_string(repository.0.join("README.md")).unwrap(),
+        "# Mine\n"
+    );
+
+    app.put(format!("/windows/{}/file", window.id))
+        .json(json!({ "path": "README.md", "contents": "", "stamp": null }))
+        .await
+        .assert_ok();
+    assert_eq!(
+        std::fs::read_to_string(repository.0.join("README.md")).unwrap(),
+        "",
+        "an emptied file saves empty"
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_save_outside_the_project_or_to_a_missing_file_is_refused(app: Application) -> laravel::Result<()> {
+    let repository = Repository::new("save-refused");
+    let window = editor_window(&app, &local().await?, &repository.path()).await?;
+
+    app.put(format!("/windows/{}/file", window.id))
+        .json(json!({ "path": "../escape.txt", "contents": "x", "stamp": null }))
+        .await
+        .assert_status(422);
+    app.put(format!("/windows/{}/file", window.id))
+        .json(json!({ "path": "gone.txt", "contents": "x", "stamp": null }))
+        .await
+        .assert_not_found();
+    assert!(!repository.0.join("gone.txt").exists(), "a save never makes a new file");
+    Ok(())
+}
+
+#[laravel::test(app = stub_ssh)]
+async fn an_ssh_projects_file_is_saved_over_ssh_with_its_text_on_stdin(app: Application) -> laravel::Result<()> {
+    let repository = Repository::new("ssh-save");
+    let remote = ssh_environment("pi@save.lan").await?;
+    let window = editor_window(&app, &remote, &repository.path()).await?;
+    let stamp = stamp_of(&app, &window, "notes.txt").await;
+
+    app.put(format!("/windows/{}/file", window.id))
+        .json(json!({ "path": "notes.txt", "contents": "a secret; rm -rf /", "stamp": stamp }))
+        .await
+        .assert_ok();
+
+    assert_eq!(
+        std::fs::read_to_string(repository.0.join("notes.txt")).unwrap(),
+        "a secret; rm -rf /"
+    );
+    assert!(
+        !last_ssh_call("pi@save.lan").contains("a secret"),
+        "the text went on stdin, not in the command line"
+    );
+    Ok(())
+}

@@ -5,7 +5,7 @@ use crate::http::handlers::{
     environments, git_commits, git_diffs, git_discards, git_fetches, git_operations, git_pull_request_forms,
     git_pull_request_merges, git_pull_request_openings, git_pull_requests, git_pulls, git_pushes, git_remotes,
     git_staged_files, git_status, open_project, project_logos, project_worktree_finishes, project_worktree_forms,
-    project_worktree_scans, project_worktrees, projects, settings, windows, workspace,
+    project_worktree_scans, project_worktrees, projects, quits, settings, windows, workspace,
 };
 
 pub fn routes(route: &mut Router) {
@@ -53,7 +53,12 @@ pub fn routes(route: &mut Router) {
     );
     route.get("/windows/{window}/folders", editor_folders::index);
     route.get("/windows/{window}/file", editor_files::show);
+    route.put("/windows/{window}/file", editor_files::update);
     route.put("/windows/{window}/editor-state", editor_states::update);
+    // Quitting with unsaved files: the page says whether it has any, then answers the quit it is asked about.
+    route.put("/unsaved-files", quits::unsaved);
+    route.post("/quit", quits::store);
+    route.delete("/quit", quits::destroy);
     route.get("/projects/{project}/git", git_status::project);
     route.get("/projects/{project}/logos", project_logos::index);
     route.get("/projects/{project}/logo", project_logos::show);

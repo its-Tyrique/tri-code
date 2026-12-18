@@ -17,12 +17,17 @@
         formatSize,
         gitColour,
         indentOf,
+        isChangedOnDisk,
         joinPath,
+        saveFile,
         splitFilePath,
     } from '@/lib/files';
     import { fileIcon } from '@/lib/fileIcons';
     import { fontStack, TERMINAL_FONT } from '@/lib/theme';
-    import { EditorState } from '@codemirror/state';
+    import { guardWindow, reportUnsavedFiles } from '@/lib/unsavedFiles';
+    import Button from '@/components/ui/Button.svelte';
+    import Modal from '@/components/ui/Modal.svelte';
+    import { EditorState, type Text } from '@codemirror/state';
     import { EditorView } from '@codemirror/view';
     import { ChevronDown, ChevronRight, ChevronsDownUp, PanelLeft, RefreshCw, X } from '@lucide/svelte';
     import { onMount, untrack } from 'svelte';
@@ -65,12 +70,20 @@
     // Not reactive: CodeMirror owns these, and nothing on the page draws from them.
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const editorStates = new Map<string, EditorState>();
+    // Each open file's text as last read or saved, and its Stamp then: a save carries the Stamp.
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
+    const savedDocs = new Map<string, Text>();
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
+    const stamps = new Map<string, string>();
+    // The open files whose text differs from what was last read or saved.
+    const unsaved = new SvelteSet<string>();
     let fileError = $state<string | null>(null);
     let language = $state('Plain Text');
     let indent = $state('Spaces: 4');
     let cursor = $state({ line: 1, column: 1 });
 
     let editorElement = $state<HTMLDivElement>();
+    let rootElement = $state<HTMLDivElement>();
     let view: EditorView | undefined;
     // The file the editor shows now, so a tab switch keeps its state under the right path.
     let inEditor: string | null = null;
@@ -79,6 +92,7 @@
     const shown = $derived(tabs.activePath === null ? null : (contents.get(tabs.activePath) ?? null));
     const shownPath = $derived(tabs.activePath === null ? null : splitFilePath(tabs.activePath));
     const hasText = $derived(shown !== null && shown.text !== null);
+    const isShownUnsaved = $derived(tabs.activePath !== null && unsaved.has(tabs.activePath));
 
     function flatten(folder: string, depth: number): Row[] {
         return (folders.get(folder) ?? []).flatMap((entry) => {
@@ -126,17 +140,26 @@
         show(path);
     }
 
-    function close(path: string) {
+    /** Closes `path`'s tab, asking first when it has unsaved edits. */
+    async function close(path: string) {
+        if (unsaved.has(path)) {
+            activate(path);
+            const answer = await ask('unsaved', path);
+            if (answer === 'cancel' || (answer === 'save' && !(await save(path)))) return;
+        }
         forget(path);
         tabs = closeTab(tabs, path);
         if (tabs.activePath !== null) show(tabs.activePath);
     }
 
-    /** Drops what was read for `path`, and its undo history. */
+    /** Drops what was read for `path`, its undo history and any unsaved edits. */
     function forget(path: string) {
         if (inEditor === path) inEditor = null;
         contents.delete(path);
         editorStates.delete(path);
+        savedDocs.delete(path);
+        stamps.delete(path);
+        if (unsaved.delete(path)) reportUnsavedFiles();
     }
 
     function activate(path: string) {
@@ -171,10 +194,11 @@
             if (inEditor !== path) return;
             state = EditorState.create({
                 doc: content.text,
-                // Read-only until the Editor Window can save: a change made here would have nowhere to go.
-                extensions: [editorExtensions(true), support ?? [], trackCursor],
+                extensions: [editorExtensions(content.isReadOnly), support ?? [], onUpdate],
             });
             editorStates.set(path, state);
+            savedDocs.set(path, state.doc);
+            stamps.set(path, content.stamp);
         }
         view.setState(state);
         language = description?.name ?? 'Plain Text';
@@ -188,9 +212,90 @@
         return { line: line.number, column: head - line.from + 1 };
     }
 
-    const trackCursor = EditorView.updateListener.of((update) => {
+    const onUpdate = EditorView.updateListener.of((update) => {
         if (update.selectionSet || update.docChanged) cursor = cursorOf(update.state);
+        if (update.docChanged && inEditor !== null) noteText(inEditor, update.state.doc);
     });
+
+    /** Marks `path` unsaved while `doc` differs from what was last read or saved. An edited Preview Tab is kept. */
+    function noteText(path: string, doc: Text) {
+        const saved = savedDocs.get(path);
+        const isUnsaved = saved !== undefined && !doc.eq(saved);
+        if (isUnsaved === unsaved.has(path)) return;
+        if (isUnsaved) {
+            unsaved.add(path);
+            tabs = keepTab(tabs, path);
+        } else {
+            unsaved.delete(path);
+        }
+        reportUnsavedFiles();
+    }
+
+    /** The editor state of an open file: the editor's own for the one it shows. */
+    function stateOf(path: string): EditorState | undefined {
+        return inEditor === path && view ? view.state : editorStates.get(path);
+    }
+
+    /**
+     * Saves `path` with the Stamp it was read with, so a file changed on disk since isn't overwritten
+     * without asking; `stamp` null overwrites. Answers whether it was saved.
+     */
+    async function save(path: string, stamp: string | null = stamps.get(path) ?? null): Promise<boolean> {
+        const doc = stateOf(path)?.doc;
+        if (!doc || contents.get(path)?.isReadOnly) return false;
+        try {
+            stamps.set(path, await saveFile(windowId, path, doc.toString(), stamp));
+            savedDocs.set(path, doc);
+            fileError = null;
+            // Typing may have gone on while it saved.
+            noteText(path, stateOf(path)?.doc ?? doc);
+            return true;
+        } catch (error) {
+            if (isChangedOnDisk(error)) {
+                return (await ask('changed', path)) === 'overwrite' && save(path, null);
+            }
+            fileError = (error as Error).message;
+            return false;
+        }
+    }
+
+    /** Asks about each unsaved file before the Window closes or tri-code quits: false at a Cancel. */
+    async function settle(): Promise<boolean> {
+        for (const path of tabs.openPaths) {
+            if (!unsaved.has(path)) continue;
+            activate(path);
+            const answer = await ask('unsaved', path);
+            if (answer === 'cancel' || (answer === 'save' && !(await save(path)))) return false;
+        }
+        return true;
+    }
+
+    type Answer = 'save' | 'discard' | 'overwrite' | 'cancel';
+
+    /** The question a dialog asks about a file: whether to save it, or overwrite it as it changed on disk. */
+    let question = $state<{ kind: 'unsaved' | 'changed'; name: string; answer: (answer: Answer) => void } | null>(null);
+
+    function ask(kind: 'unsaved' | 'changed', path: string): Promise<Answer> {
+        question?.answer('cancel');
+        return new Promise((resolve) => {
+            question = {
+                kind,
+                name: splitFilePath(path).name,
+                answer: (answer) => {
+                    question = null;
+                    resolve(answer);
+                },
+            };
+        });
+    }
+
+    /** Mod+S saves the file shown, wherever the Window's focus is. */
+    function onKeydown(event: KeyboardEvent) {
+        if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
+            event.preventDefault();
+            if (tabs.activePath !== null) save(tabs.activePath);
+        }
+    }
 
     // Keeps the tabs and the open folders on the server a moment after they change.
     let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -206,11 +311,24 @@
         list('');
         for (const folder of expanded) list(folder);
         if (tabs.activePath !== null) show(tabs.activePath);
-        return () => view?.destroy();
+        // Heard from whatever inside the Window has focus: the editor, a tab, the tree.
+        rootElement?.addEventListener('keydown', onKeydown);
+        const stopGuarding = guardWindow(windowId, { hasUnsavedFiles: () => unsaved.size > 0, settle });
+        return () => {
+            stopGuarding();
+            rootElement?.removeEventListener('keydown', onKeydown);
+            view?.destroy();
+        };
     });
 </script>
 
-<div class="flex h-full min-h-0" style:--code-font={fontStack(codeFont, TERMINAL_FONT)}>
+<div
+    class="flex h-full min-h-0"
+    style:--code-font={fontStack(codeFont, TERMINAL_FONT)}
+    role="group"
+    aria-label="Editor"
+    bind:this={rootElement}
+>
     {#if isTreeShown}
         <aside class="flex w-55 shrink-0 flex-col border-r border-border bg-card">
             <div
@@ -305,6 +423,7 @@
                 {#each tabs.openPaths as path (path)}
                     {@const name = splitFilePath(path).name}
                     {@const isActive = tabs.activePath === path}
+                    {@const isUnsaved = unsaved.has(path)}
                     <div
                         class={[
                             'group relative flex shrink-0 items-center border-r border-border',
@@ -331,13 +450,18 @@
                         </button>
                         <button
                             type="button"
-                            class="mr-1 grid size-4.5 place-items-center rounded text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100"
-                            class:opacity-100={isActive}
+                            class="group/close mr-1 grid size-4.5 place-items-center rounded text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100"
+                            class:opacity-100={isActive || isUnsaved}
                             title="Close {name}"
-                            aria-label="Close {name}"
+                            aria-label={isUnsaved ? `Close ${name}, unsaved` : `Close ${name}`}
                             onclick={() => close(path)}
                         >
-                            <X size={12} />
+                            {#if isUnsaved}
+                                <span class="text-[10px] text-foreground group-hover/close:hidden">●</span>
+                                <X size={12} class="hidden group-hover/close:block" />
+                            {:else}
+                                <X size={12} />
+                            {/if}
                         </button>
                     </div>
                 {/each}
@@ -345,12 +469,28 @@
         </div>
         {#if shownPath}
             <div
-                class="flex h-6.5 shrink-0 items-center gap-1 truncate border-b border-border px-3 text-[11.5px] text-muted-foreground"
+                class="flex h-6.5 shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-3 text-[11.5px] text-muted-foreground"
             >
-                {#each shownPath.folders as folder, index (index)}
-                    <span>{folder}</span><span class="opacity-60">›</span>
-                {/each}
-                <span class="text-foreground">{shownPath.name}</span>
+                <span class="flex min-w-0 grow items-center gap-1 truncate">
+                    {#each shownPath.folders as folder, index (index)}
+                        <span>{folder}</span><span class="opacity-60">›</span>
+                    {/each}
+                    <span class="text-foreground">{shownPath.name}</span>
+                </span>
+                {#if hasText && !shown?.isReadOnly && tabs.activePath !== null}
+                    {@const activePath = tabs.activePath}
+                    <button
+                        type="button"
+                        class={[
+                            'rounded px-1.5 py-0.5 hover:bg-accent',
+                            isShownUnsaved ? 'font-semibold text-primary' : 'hover:text-foreground',
+                        ]}
+                        title="Save (Mod+S)"
+                        onclick={() => save(activePath)}
+                    >
+                        Save
+                    </button>
+                {/if}
             </div>
         {/if}
         {#if fileError && hasText}
@@ -393,8 +533,33 @@
                 <span>Ln {cursor.line}, Col {cursor.column}</span>
                 <span>{indent}</span>
                 <span>UTF-8</span>
+                {#if isShownUnsaved}<span class="text-warning">modified</span>{/if}
                 <span class="ml-auto">{language}</span>
             </div>
         {/if}
     </section>
 </div>
+
+{#if question}
+    {@const asked = question}
+    {#if asked.kind === 'changed'}
+        <Modal title="{asked.name} changed on disk" width={420} onClose={() => asked.answer('cancel')}>
+            <p class="leading-normal text-muted-foreground">
+                Something else wrote to it since you opened it, perhaps an agent. Overwrite it with your version?
+            </p>
+            {#snippet footer()}
+                <Button variant="ghost" onclick={() => asked.answer('cancel')}>Cancel</Button>
+                <Button variant="danger" onclick={() => asked.answer('overwrite')}>Overwrite</Button>
+            {/snippet}
+        </Modal>
+    {:else}
+        <Modal title="Save changes to {asked.name}?" width={420} onClose={() => asked.answer('cancel')}>
+            <p class="leading-normal text-muted-foreground">Your changes are lost if you don't save them.</p>
+            {#snippet footer()}
+                <Button variant="ghost" onclick={() => asked.answer('discard')}>Don't save</Button>
+                <Button variant="ghost" onclick={() => asked.answer('cancel')}>Cancel</Button>
+                <Button variant="primary" onclick={() => asked.answer('save')}>Save</Button>
+            {/snippet}
+        </Modal>
+    {/if}
+{/if}

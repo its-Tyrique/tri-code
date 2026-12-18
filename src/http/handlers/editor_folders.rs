@@ -26,10 +26,12 @@ pub(super) async fn project_folder(window: &Window) -> laravel::Result<(Environm
     window.project_folder().await
 }
 
-/// A path that isn't there is a 404; anything else the files service refused is a 422 saying why.
+/// A path that isn't there is a 404, and a save over a file that changed on disk a 409; anything
+/// else the files service refused is a 422 saying why.
 pub(super) fn refused(error: FileError) -> laravel::Error {
     match error {
         FileError::Missing(_) => laravel::abort_with(404, error.to_string()),
+        FileError::Changed(_) => laravel::abort_with(409, error.to_string()),
         error => laravel::abort_with(422, error.to_string()),
     }
 }
